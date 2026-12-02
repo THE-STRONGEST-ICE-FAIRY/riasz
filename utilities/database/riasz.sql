@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Nov 25, 2026 at 01:23 PM
+-- Generation Time: Dec 02, 2026 at 03:37 PM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.30
 
@@ -58,11 +58,7 @@ CREATE TABLE `accomplishmentreports` (
 CREATE TABLE `assessmentcontents` (
   `assessment_content_id` int NOT NULL,
   `assessment_id` int DEFAULT NULL,
-  `ass_content_question` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
-  `ass_content_help_text` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
-  `ass_content_response_type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL DEFAULT 'yes_no',
-  `ass_content_weight` decimal(5,2) DEFAULT NULL,
-  `ass_content_order` int NOT NULL DEFAULT '0'
+  `ass_content_question` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -174,7 +170,6 @@ INSERT INTO `companies` (`company_id`, `company_date_added`, `company_name`, `co
 CREATE TABLE `courseoutcomes` (
   `co_id` int NOT NULL,
   `io_id` int DEFAULT NULL,
-  `program_id` int DEFAULT NULL,
   `co_version_number` int DEFAULT NULL,
   `co_version_comments` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci,
   `co_date_created` datetime DEFAULT NULL,
@@ -265,41 +260,6 @@ CREATE TABLE `events` (
   `event_intern_year` int DEFAULT NULL,
   `event_title` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `event_description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `io_dashboard_settings`
---
-
-CREATE TABLE `io_dashboard_settings` (
-  `user_id` int NOT NULL,
-  `academic_year_start` date NOT NULL,
-  `academic_year_end` date NOT NULL,
-  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
--- --------------------------------------------------------
-
---
--- Table structure for table `io_dashboard_event_details`
---
-
-CREATE TABLE `io_dashboard_event_details` (
-  `event_id` int NOT NULL,
-  `owner_user_id` int NOT NULL,
-  `event_type` varchar(20) NOT NULL DEFAULT 'event',
-  `start_time` time DEFAULT NULL,
-  `end_time` time DEFAULT NULL,
-  `target_role` varchar(50) DEFAULT NULL,
-  `target_school_id` int DEFAULT NULL,
-  `target_program_id` int DEFAULT NULL,
-  `notify_all` tinyint(1) NOT NULL DEFAULT '0',
-  `notification_method` varchar(20) NOT NULL DEFAULT 'system',
-  PRIMARY KEY (`event_id`),
-  KEY `idx_dashboard_event_owner` (`owner_user_id`,`event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -418,10 +378,7 @@ CREATE TABLE `interns` (
 --
 
 INSERT INTO `interns` (`intern_id`, `schooluser_id`, `program_id`, `intern_birthdate`, `intern_gender`, `intern_city`, `intern_province_or_state`, `intern_postal_code`, `intern_country`) VALUES
-(11, 102, 6, '2004-05-12', '', 'Vancouver', 'BC', 'V6B 1P1', 'Canadac'),
-(12, 103, 8, '2003-11-20', 'Female', 'New York', 'NY', '10001', 'USA'),
-(13, 108, 6, '2026-11-11', 'Female', 'fdsa', 'fdsa', 'fdsa', 'fds'),
-(14, 122, 6, '2005-06-25', 'Male', NULL, NULL, NULL, NULL);
+(14, 122, 6, '2005-06-25', 'Male', '', '', '', '');
 
 -- --------------------------------------------------------
 
@@ -562,11 +519,6 @@ CREATE TABLE `passwordresets` (
 --
 
 INSERT INTO `passwordresets` (`passreset_id`, `schooluser_id`, `passreset_token`, `passreset_date_created`, `passreset_date_expiry`, `passreset_is_used`) VALUES
-(32, 102, '8ae58672cc56d9a2fbbe550b15df21a5a1defdb6870921bc2a2049feae47f93c', '2026-05-21 14:46:04', '2026-05-22 14:46:04', 1),
-(33, 103, '8b3e51b261cf5b59d72508d49e9fcc9d507466be7fc9804105853c6118ad6665', '2026-05-21 16:54:40', '2026-05-22 16:54:40', 1),
-(34, 104, '54b196e3b8144b89426fddc4f605076c4fc0dd879d5d3de6fcdc62ad3f089f27', '2026-06-20 02:17:04', '2026-06-21 02:17:04', 0),
-(35, 1, '8196f74789fec6b35e156765f41e289a994e2e0a5aec55ffb9d0dbb672ace863', '2026-11-12 06:27:51', '2026-11-12 14:42:51', 1),
-(39, 108, '1ea4fb4504c6173060549b281180be69a771dca3c0df17157016893a497762af', '2026-11-12 09:33:59', '2026-11-13 09:33:59', 1),
 (40, 109, 'd21597c323b819722abf5d46b2c7094df3a0b648fd0507be7c244f96755b1c0a', '2026-11-13 13:20:24', '2026-11-14 13:20:24', 0),
 (42, 111, '219d7633005ed27602dfd96526578721471ac640e14e0122d8b7c5c00f70cc00', '2026-11-14 09:21:21', '2026-11-15 09:21:21', 0),
 (43, 112, 'a8023200193a55f20bd11be0db5226089cae48b55405d3c7b7db5c3d536a4adb', '2026-11-14 09:32:50', '2026-11-15 09:32:50', 0),
@@ -579,7 +531,8 @@ INSERT INTO `passwordresets` (`passreset_id`, `schooluser_id`, `passreset_token`
 (50, 119, 'a0f6882e80fe032038fe42f1d5d920d8dd5a94cb7b269a22010e7eb0469bcea4', '2026-11-14 10:11:23', '2026-11-15 10:11:23', 0),
 (51, 120, '2440df47f17efe9c3c22d584a22e6f9ca4516846330750de2b72807de0428380', '2026-11-14 10:13:14', '2026-11-15 10:13:14', 0),
 (52, 121, '1ab12f0a08ab828ac83a693e2c5dc93f967d341cb2636253394eca452f7a97b3', '2026-11-14 10:13:57', '2026-11-15 10:13:57', 0),
-(53, 122, 'cf1284bcced21db8cd873255d5c4d4f9e19e3daf70e0f0cee741c69b7765e5b7', '2026-11-14 10:35:19', '2026-11-15 10:35:19', 0);
+(55, 122, 'a6daa8972380e60e485dd10248939bf700a32beb0dd0c4282a51a9ec87e91755', '2026-12-01 11:23:58', '2026-12-01 19:38:58', 0),
+(57, 123, '52efd818de772a279cb967f3e63a4a07e194f1ae9feb19141931013ebd74c92c', '2026-12-02 15:27:17', '2026-12-02 23:42:17', 1);
 
 -- --------------------------------------------------------
 
@@ -652,11 +605,17 @@ CREATE TABLE `ratelimits` (
 --
 
 INSERT INTO `ratelimits` (`rl_id`, `rl_key`, `rl_created`) VALUES
-(1, 'login:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-11-17 17:41:09'),
 (2, 'login:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-11-17 17:41:09'),
+(7, 'login:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-01 19:17:27'),
 (3, 'otp:send:09010cdf37056ada55009164ccb93fed768bd316', '2026-11-17 17:42:49'),
 (4, 'otp:sendh:09010cdf37056ada55009164ccb93fed768bd316', '2026-11-17 17:42:49'),
-(5, 'otp:sendi:363baea9cba210afac6d7a556fca596e30c46333', '2026-11-17 17:42:49');
+(5, 'otp:sendi:363baea9cba210afac6d7a556fca596e30c46333', '2026-11-17 17:42:49'),
+(8, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-01 19:17:38'),
+(10, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-01 19:23:57'),
+(12, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-02 23:27:17'),
+(9, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-01 19:17:38'),
+(11, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-01 19:23:57'),
+(13, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-02 23:27:17');
 
 -- --------------------------------------------------------
 
@@ -746,12 +705,6 @@ CREATE TABLE `schoolusers` (
 --
 
 INSERT INTO `schoolusers` (`schooluser_id`, `user_id`, `schooluser_given_id`, `schooluser_password`, `profile_photo`) VALUES
-(1, 1, 'A001', '$2y$10$SQqXsjEAZKiv/qyGKjwuw.eoHkOVQm0ySDDmCnuCotgy7naNlt8kC', NULL),
-(82, 105, 'inteoffi1', '$2y$10$P9VVfi7ltIG78hlI0VhQBunnH3Cb8TGv/T9B3/eFZfXxiDqOfVnwu', NULL),
-(102, 135, 'STU-9921', '$2y$10$8cZXvz4YdBQYvtZ7sB1v/.9yaW4TPmKBKXBsaFYrUQt7tq2bZCm6a', 'uploads/profilephotos/1779432641_haruka - Copy.ico'),
-(103, 136, '2023-8842', '$2y$10$J6KmNK0itnDzhqtV9fwnjuCWKoS5LrISxMT7OlXS896CxD3bsUE7e', NULL),
-(104, 141, '213123', NULL, NULL),
-(108, 145, 'fd', '$2y$10$6arzdBOHneCxRn6eD1FAAuc4BcnAg/6jQok1h3XVfzuFQc4BgpW9u', NULL),
 (109, 146, '1', NULL, NULL),
 (111, 152, 'rhear@test.test', NULL, NULL),
 (112, 153, 'roselleg@apc.edu.ph', NULL, NULL),
@@ -764,7 +717,8 @@ INSERT INTO `schoolusers` (`schooluser_id`, `user_id`, `schooluser_given_id`, `s
 (119, 160, 'rosemariea@test.test', NULL, NULL),
 (120, 161, 'robertb@test.test', NULL, NULL),
 (121, 162, 'lizam@test.test', NULL, NULL),
-(122, 163, 'jvaquino@student.apc.edu.ph', NULL, NULL);
+(122, 163, 'jvaquino@student.apc.edu.ph', '$2y$10$jvJFtm6fE6qTmo48nRXHFeuNZEEgQNi1nl/H9h6SHf3ziJG8Bjow6', 'uploads/profilephotos/1796216751_chara_haruka3 - Copy.jpg'),
+(123, 164, 'riasadmin@apc.edu.ph', '$2y$10$8/bZtodAsvK6HV154oRwnOUy2SPhte1ttF87nLTCYpode44W9eRTC', NULL);
 
 -- --------------------------------------------------------
 
@@ -849,15 +803,6 @@ CREATE TABLE `supervisors` (
   `contact_no` varchar(20) COLLATE utf8mb4_general_ci DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `supervisors`
---
-
-INSERT INTO `supervisors` (`supervisor_id`, `user_id`, `supervisor_jobrole`, `department_id`, `contact_no`) VALUES
-(2, 138, 'Supervising', 1, '321'),
-(3, 139, 'Supervising', 4, NULL),
-(4, 140, 'super', 1, '1234');
-
 -- --------------------------------------------------------
 
 --
@@ -872,6 +817,14 @@ CREATE TABLE `userlogs` (
   `userlog_ip_address` varchar(45) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL,
   `userlog_device_info` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `userlogs`
+--
+
+INSERT INTO `userlogs` (`userlog_id`, `user_id`, `userlog_type`, `userlog_timestamp`, `userlog_ip_address`, `userlog_device_info`) VALUES
+(1, 163, 'login', '2026-12-01 11:22:46', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(2, 164, 'login', '2026-12-02 15:28:07', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36');
 
 -- --------------------------------------------------------
 
@@ -895,15 +848,6 @@ CREATE TABLE `users` (
 --
 
 INSERT INTO `users` (`user_id`, `user_first_name`, `user_last_name`, `user_email`, `user_date_created`, `user_date_updated`, `user_role`, `user_is_archived`) VALUES
-(1, 'Addy', 'Min', 'addymin@apc.edu.ph', '2026-04-12 11:09:09', '2026-04-12 11:11:14', 'admin', 0),
-(105, 'Inte', 'Offi', 'inteoffi@apc.edu.ph', '2026-05-06 03:45:53', '2026-05-06 03:45:53', 'officer', 0),
-(135, 'Liam', 'Chen', 'l.chen@edu.com', '2026-05-21 14:46:04', '2026-05-22 06:30:56', 'intern', 0),
-(136, 'Sophia', 'Rodriguez', 'sophia.r@webmail.org', '2026-05-21 16:54:40', '2026-05-21 16:54:40', 'intern', 0),
-(138, 'Supera', 'Visor', 'supervisor@gmail.com', '2026-05-22 11:27:17', '2026-05-22 15:38:23', 'supervisor', 0),
-(139, 'Supers', 'Visor', 'supervisor2@gmail.com', '2026-05-22 14:30:04', '2026-05-22 14:30:04', 'supervisor', 0),
-(140, 'Supero3', 'Man', 'superoman@gmail.com', '2026-05-22 15:15:31', '2026-05-22 15:30:46', 'supervisor', 0),
-(141, 'asdf', 'fdsa', 'fdsafadsf@asdf.jh', '2026-06-20 02:17:04', '2026-06-20 02:17:04', 'officer', 0),
-(145, 'fdsa', 'fdsaewe', 'fds@fd.fd', '2026-11-12 09:33:59', '2026-11-12 09:33:59', 'intern', 0),
 (146, 'Harry Joseph', 'Serrano', 'harryjosephs@test.test', '2026-11-13 13:20:23', '2026-11-13 13:20:23', 'executive', 0),
 (152, 'Rhea-Luz', 'Valbuena', 'rhear@test.test', '2026-11-14 09:21:21', '2026-11-14 09:21:21', 'executive', 0),
 (153, 'Roselle Wednesday', 'Gardon', 'roselleg@test.test', '2026-11-14 09:32:50', '2026-11-14 09:33:09', 'program', 0),
@@ -916,7 +860,8 @@ INSERT INTO `users` (`user_id`, `user_first_name`, `user_last_name`, `user_email
 (160, 'Rosemarie Arhlene', 'Ampil', 'rosemariea@test.test', '2026-11-14 10:11:23', '2026-11-14 10:11:23', 'program', 0),
 (161, 'Robert Nelson', 'Besana', 'robertb@test.test', '2026-11-14 10:13:14', '2026-11-14 10:13:14', 'executive', 0),
 (162, 'Liza', 'Mapagu', 'lizam@test.test', '2026-11-14 10:13:57', '2026-11-14 10:13:57', 'program', 0),
-(163, 'Julius Anton', 'Aquino', 'jvaquino@student.apc.edu.ph', '2026-11-14 10:35:19', '2026-11-14 10:35:19', 'intern', 0);
+(163, 'Julius Anton', 'Aquino', 'jvaquino@student.apc.edu.ph', '2026-11-14 10:35:19', '2026-12-02 15:05:07', 'intern', 0),
+(164, 'Rias', 'Admin', 'riasadmin@apc.edu.ph', '2026-12-02 15:24:24', '2026-12-02 15:24:24', 'admin', 0);
 
 --
 -- Indexes for dumped tables
@@ -989,8 +934,7 @@ ALTER TABLE `companies`
 --
 ALTER TABLE `courseoutcomes`
   ADD PRIMARY KEY (`co_id`),
-  ADD KEY `io_id` (`io_id`),
-  ADD KEY `idx_courseoutcomes_program_id` (`program_id`);
+  ADD KEY `io_id` (`io_id`);
 
 --
 -- Indexes for table `courseoutcomesassessments`
@@ -1466,7 +1410,7 @@ ALTER TABLE `onetimepasswords`
 -- AUTO_INCREMENT for table `passwordresets`
 --
 ALTER TABLE `passwordresets`
-  MODIFY `passreset_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=54;
+  MODIFY `passreset_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=58;
 
 --
 -- AUTO_INCREMENT for table `programdirectors`
@@ -1484,7 +1428,7 @@ ALTER TABLE `programs`
 -- AUTO_INCREMENT for table `ratelimits`
 --
 ALTER TABLE `ratelimits`
-  MODIFY `rl_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `rl_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
 
 --
 -- AUTO_INCREMENT for table `reportformats`
@@ -1514,7 +1458,7 @@ ALTER TABLE `schools`
 -- AUTO_INCREMENT for table `schoolusers`
 --
 ALTER TABLE `schoolusers`
-  MODIFY `schooluser_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=123;
+  MODIFY `schooluser_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=124;
 
 --
 -- AUTO_INCREMENT for table `sendassessments`
@@ -1556,13 +1500,13 @@ ALTER TABLE `supervisors`
 -- AUTO_INCREMENT for table `userlogs`
 --
 ALTER TABLE `userlogs`
-  MODIFY `userlog_id` int NOT NULL AUTO_INCREMENT;
+  MODIFY `userlog_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `user_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=164;
+  MODIFY `user_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=165;
 
 --
 -- Constraints for dumped tables
@@ -1829,22 +1773,6 @@ ALTER TABLE `supervisors`
 --
 ALTER TABLE `userlogs`
   ADD CONSTRAINT `userlogs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`);
-
-CREATE TABLE IF NOT EXISTS `io_user_details` (
-  `user_id` int NOT NULL,
-  `role_detail` varchar(255) DEFAULT NULL,
-  `company_name` varchar(255) DEFAULT NULL,
-  `school_name` varchar(255) DEFAULT NULL,
-  `directory_status` varchar(50) DEFAULT NULL,
-  `company_status` varchar(50) DEFAULT NULL,
-  `business_address` text,
-  `business_hours` varchar(255) DEFAULT NULL,
-  `logo_path` varchar(255) DEFAULT NULL,
-  `io_id` int DEFAULT NULL,
-  PRIMARY KEY (`user_id`),
-  CONSTRAINT `io_user_details_ibfk_1`
-    FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

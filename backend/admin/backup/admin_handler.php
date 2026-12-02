@@ -4,9 +4,7 @@ $debug = true;
 ini_set('display_errors', $debug ? 1 : 0);
 error_reporting(E_ALL);
 
-require '../../utilities/database/database.php';
-
-$conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
@@ -26,6 +24,12 @@ function fail($message, $code = 400) {
 
 try {
     switch ($action) {
+
+        case 'whoami':
+            // Reaching this line already proves the caller is an active admin (see require_admin.php).
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'success', 'user' => ['id' => (int)$ADMIN['user_id'], 'email' => $ADMIN['user_email']]]);
+            break;
 
         case 'get_schools':
             header('Content-Type: application/json');
@@ -67,45 +71,69 @@ try {
             $schools  = $conn->query("SELECT school_id, school_name FROM schools ORDER BY school_name ASC")->fetchAll(PDO::FETCH_ASSOC);
             $programs = $conn->query("SELECT program_id, program_name, school_id FROM programs ORDER BY program_name ASC")->fetchAll(PDO::FETCH_ASSOC);
             $execRows = $conn->query("
-                SELECT ed.school_id, u.user_first_name, u.user_last_name
+                SELECT ed.school_id, u.user_id, u.user_first_name, u.user_last_name, u.user_email, su.schooluser_given_id AS given_id
                 FROM executivedirectors ed
                 JOIN schoolusers su ON su.schooluser_id = ed.schooluser_id
                 JOIN users u ON u.user_id = su.user_id
             ")->fetchAll(PDO::FETCH_ASSOC);
             $pdRows = $conn->query("
-                SELECT pd.program_id, u.user_first_name, u.user_last_name
+                SELECT pd.program_id, u.user_id, u.user_first_name, u.user_last_name, u.user_email, su.schooluser_given_id AS given_id
                 FROM programdirectors pd
                 JOIN schoolusers su ON su.schooluser_id = pd.schooluser_id
                 JOIN users u ON u.user_id = su.user_id
             ")->fetchAll(PDO::FETCH_ASSOC);
 
             $pdByProgram = [];
+            $pdDetailsByProgram = [];
             foreach ($pdRows as $pd) {
-                $pdByProgram[$pd['program_id']][] = trim($pd['user_first_name'] . ' ' . $pd['user_last_name']);
+                $fullName = trim($pd['user_first_name'] . ' ' . $pd['user_last_name']);
+                $pdByProgram[$pd['program_id']][] = $fullName;
+                $pdDetailsByProgram[$pd['program_id']][] = [
+                    'user_id'    => $pd['user_id'],
+                    'first_name' => $pd['user_first_name'],
+                    'last_name'  => $pd['user_last_name'],
+                    'name'       => $fullName,
+                    'email'      => $pd['user_email'],
+                    'given_id'   => $pd['given_id'] ?? ''
+                ];
             }
 
             $byId = [];
             foreach ($schools as $s) {
                 $byId[$s['school_id']] = [
-                    'school_id'   => $s['school_id'],
-                    'school_name' => $s['school_name'],
-                    'programs'    => [],
-                    'executives'  => []
+                    'school_id'         => $s['school_id'],
+                    'school_name'       => $s['school_name'],
+                    'programs'          => [],
+                    'executives'        => [],
+                    'executive_details' => [],
+                    'pd_count'          => 0
                 ];
             }
             foreach ($programs as $p) {
                 if (isset($byId[$p['school_id']])) {
                     $pId = $p['program_id'];
+                    $pDirs = $pdByProgram[$pId] ?? [];
+                    $byId[$p['school_id']]['pd_count'] += count($pDirs);
                     $byId[$p['school_id']]['programs'][] = [
-                        'program_id'   => $pId,
-                        'program_name' => $p['program_name'],
-                        'directors'    => $pdByProgram[$pId] ?? []
+                        'program_id'       => $pId,
+                        'program_name'     => $p['program_name'],
+                        'directors'        => $pDirs,
+                        'director_details' => $pdDetailsByProgram[$pId] ?? []
                     ];
                 }
             }
             foreach ($execRows as $e) {
                 if (isset($byId[$e['school_id']])) {
-                    $byId[$e['school_id']]['executives'][] = trim($e['user_first_name'] . ' ' . $e['user_last_name']);
+                    $fullName = trim($e['user_first_name'] . ' ' . $e['user_last_name']);
+                    $byId[$e['school_id']]['executives'][] = $fullName;
+                    $byId[$e['school_id']]['executive_details'][] = [
+                        'user_id'    => $e['user_id'],
+                        'first_name' => $e['user_first_name'],
+                        'last_name'  => $e['user_last_name'],
+                        'name'       => $fullName,
+                        'email'      => $e['user_email'],
+                        'given_id'   => $e['given_id'] ?? ''
+                    ];
                 }
             }
             echo json_encode(array_values($byId));

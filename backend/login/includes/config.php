@@ -11,7 +11,7 @@ const APP_DEBUG = false;                 // true = show PHP errors (development 
 $configuredBaseUrl = getenv('RIAS_BASE_URL');
 define(
     'BASE_URL',
-    rtrim($configuredBaseUrl !== false && $configuredBaseUrl !== '' ? $configuredBaseUrl : 'http://localhost:8000', '/')
+    rtrim($configuredBaseUrl !== false && $configuredBaseUrl !== '' ? $configuredBaseUrl : 'http://localhost', '/')
 ); // Override RIAS_BASE_URL when deploying outside the local PHP server.
 const LOGIN_PATH = '/backend/login';     // URL path of this folder, NO trailing slash.
 

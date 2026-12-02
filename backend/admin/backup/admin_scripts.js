@@ -5,6 +5,34 @@
 const HANDLER = 'admin_handler.php';
 const USER_HANDLER = 'user_handler.php';
 const BULK_HANDLER = 'bulk_handler.php';
+const LOGIN_URL = '../login/login.php';
+const LOGIN_HANDLER = '../login/handler.php';
+
+// -------------------------------------------------------------------------
+// Session: every request carries this tab's id; the server (require_admin.php)
+// decides whether it is an active admin. This page is only a shell.
+// -------------------------------------------------------------------------
+function getTabId() {
+	try { return sessionStorage.getItem('tabId') || ''; } catch (e) { return ''; }
+}
+
+function goToLogin() {
+	window.location.replace(LOGIN_URL);
+}
+
+function adminFetch(url, options) {
+	const opts = Object.assign({}, options);
+	opts.headers = Object.assign({}, opts.headers, { 'X-Tab-Id': getTabId() });
+	return fetch(url, opts).then(res => {
+		if (res.status === 401 || res.status === 403) {
+			goToLogin();
+			const err = new Error('Your session has ended. Please sign in again.');
+			err.authFailed = true;
+			throw err;
+		}
+		return res;
+	});
+}
 
 function toFormData(params) {
 	if (params instanceof FormData) return params;
@@ -17,7 +45,7 @@ function toFormData(params) {
 }
 
 function postText(url, params) {
-	return fetch(url, { method: 'POST', body: toFormData(params) }).then(async res => {
+	return adminFetch(url, { method: 'POST', body: toFormData(params) }).then(async res => {
 		const text = await res.text();
 		if (!res.ok) throw new Error(text || 'HTTP ' + res.status);
 		return text;
@@ -36,7 +64,7 @@ function postJson(url, params) {
 }
 
 function postRawJson(url, payload) {
-	return fetch(url, {
+	return adminFetch(url, {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(payload)
@@ -77,7 +105,7 @@ function fmtDate(s) {
 	return d && !isNaN(d) ? d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : '—';
 }
 
-const ROLE_LABELS = { officer: 'Officer', program: 'Program Director', executive: 'Executive Director' };
+const ROLE_LABELS = { officer: 'Officer', program: 'Program Director', executive: 'Executive Director', admin: 'Admin' };
 
 // =========================================================================
 // Modals
@@ -248,12 +276,23 @@ function buildSchoolTable() {
 			{ key: 'status', label: 'Setup', get: r => r.status, render: r => statusBadge(r.status) }
 		],
 		filters: [{ key: 'status', label: 'Setup', get: r => r.status }],
-		rowActions: r => [
-			{ label: 'View / manage programs', run: () => openSchoolModal(r.school_id) },
-			{ label: 'Edit school name', run: () => editSchool(r) },
-			{ label: 'Add program', run: () => openProgramModal(r.school_id) },
-			{ label: 'Delete school', danger: true, run: () => deleteSchools([r.school_id]) }
-		],
+		rowActions: r => {
+			const actions = [
+				{ label: 'View / manage programs', run: () => openSchoolModal(r.school_id) }
+			];
+			if (!r.executives || r.executives.length === 0) {
+				actions.push({
+					label: 'Add executive director user',
+					run: () => openUserModalWithPrefill({ role: 'executive', schoolId: r.school_id })
+				});
+			}
+			actions.push(
+				{ label: 'Edit school name', run: () => editSchool(r) },
+				{ label: 'Add program', run: () => openProgramModal(r.school_id) },
+				{ label: 'Delete school', danger: true, run: () => deleteSchools([r.school_id]) }
+			);
+			return actions;
+		},
 		bulkActions: [{ label: 'Delete selected', danger: true, run: ids => deleteSchools(ids) }]
 	});
 }
@@ -266,7 +305,7 @@ function buildUserTable() {
 		mount: 'userTableMount',
 		searchPlaceholder: 'Search name, email, given ID, school…',
 		id: r => r.id,
-		load: () => fetch('getusertable.php')
+		load: () => adminFetch('getusertable.php')
 			.then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
 			.then(d => d.users.map(u => Object.assign({}, u, {
 				name: (u.first_name + ' ' + u.last_name).trim(),
@@ -295,14 +334,23 @@ function buildUserTable() {
 			{ key: 'status', label: 'Statuses', get: r => r.statusText },
 			{ key: 'school', label: 'Schools', get: r => r.school || 'No school' }
 		],
-		rowActions: r => [
-			{ label: 'View details', run: () => openUserDetails(r) },
-			{ label: 'Edit', run: () => editUser(r) },
-			r.archived
-				? { label: 'Restore', run: () => userAction('restore_users', [r.id], 'Restore ' + r.name + '?') }
-				: { label: 'Archive', run: () => userAction('archive_users', [r.id], 'Archive ' + r.name + '?') },
-			{ label: 'Delete', danger: true, run: () => userAction('delete_users', [r.id], 'Permanently delete ' + r.name + '? This cannot be undone.') }
-		],
+		rowActions: r => {
+			// Admins: only the owner can edit; you can't archive yourself; admins are archived, never deleted.
+			const isAdmin = r.role === 'admin';
+			const actions = [{ label: 'View details', run: () => openUserDetails(r) }];
+			if (!isAdmin || r.is_self) actions.push({ label: 'Edit', run: () => editUser(r) });
+			if (!r.is_self) {
+				actions.push(r.archived
+					? { label: 'Restore', run: () => userAction('restore_users', [r.id], 'Restore ' + r.name + '?') }
+					: { label: 'Archive', run: () => userAction('archive_users', [r.id], isAdmin
+						? 'Archive admin ' + r.name + '? They will lose all admin access immediately.'
+						: 'Archive ' + r.name + '?') });
+			}
+			if (!isAdmin) {
+				actions.push({ label: 'Delete', danger: true, run: () => userAction('delete_users', [r.id], 'Permanently delete ' + r.name + '? This cannot be undone.') });
+			}
+			return actions;
+		},
 		bulkActions: [
 			{ label: 'Archive', run: ids => userAction('archive_users', ids, 'Archive ' + ids.length + ' user(s)?') },
 			{ label: 'Restore', run: ids => userAction('restore_users', ids, 'Restore ' + ids.length + ' user(s)?') },
@@ -449,18 +497,89 @@ function deleteSchools(ids) {
 		.catch(err => toast(err.message, 'error'));
 }
 
-function buildEditableRow(opts) {
-	const row = document.createElement(opts.tag);
-	row.className = opts.className;
-	const text = document.createElement('span');
-	text.textContent = opts.value;
+function openDirectorInfoModal(dir, contextLabel, roleLabel, onReturn) {
+	const fullUser = (userTable && userTable.rows)
+		? userTable.rows.find(u => String(u.id) === String(dir.user_id))
+		: null;
+
+	const u = fullUser || {
+		id: dir.user_id,
+		first_name: dir.first_name || '',
+		last_name: dir.last_name || '',
+		name: dir.name || ((dir.first_name || '') + ' ' + (dir.last_name || '')).trim(),
+		email: dir.email || '—',
+		given_id: dir.given_id || '—',
+		role: roleLabel === 'Executive Director' ? 'executive' : 'program',
+		roleLabel: roleLabel || 'Program Director',
+		school: contextLabel || '—',
+		program: roleLabel === 'Program Director' ? (contextLabel || '—') : '—',
+		statusText: 'Active',
+		created: null
+	};
+
+	const dl = el('dl', 'detail-list');
+	[
+		['User ID', '#' + u.id],
+		['Full name', u.name],
+		['Email', u.email],
+		['Given ID', u.given_id || '—'],
+		['Role', u.roleLabel],
+		['School', u.school || '—'],
+		['Program', u.program || '—'],
+		['Status', u.statusText],
+		['Date created', fmtDate(u.created)]
+	].forEach(([k, v]) => dl.append(el('dt', null, k), el('dd', null, v)));
+
+	const actions = el('div', 'modal-actions');
+	if (typeof onReturn === 'function') {
+		actions.append(makeBtn('Back', 'btn-outline', onReturn));
+	}
+	actions.append(
+		makeBtn('Edit user info', 'btn-primary', () => editUser(u, onReturn)),
+		makeBtn('Close', 'btn-outline', () => closeModal('dynModal'))
+	);
+	const wrap = el('div');
+	wrap.append(dl, actions);
+	showDyn(u.name, wrap);
+}
+
+function buildProgramManageRow(opts) {
+	const row = el('li', 'program-item program-manage-row');
+
+	const leftCol = el('div', 'program-manage-main');
+	const titleWrap = el('div', 'program-manage-title');
+	const text = el('span', 'program-name-label', opts.programName);
 	const input = document.createElement('input');
 	input.type = 'text';
-	input.value = opts.value;
+	input.value = opts.programName;
+	input.className = 'program-edit-input';
 	input.style.display = 'none';
-	const actions = document.createElement('div');
-	actions.className = 'row-actions';
+	titleWrap.append(text, input);
 
+	const dirWrap = el('div', 'program-manage-director');
+	const dirs = opts.directorDetails || [];
+	if (dirs.length > 0) {
+		const lbl = el('span', 'muted small', 'Program Director: ');
+		dirWrap.appendChild(lbl);
+		dirs.forEach((d, idx) => {
+			if (idx > 0) dirWrap.appendChild(document.createTextNode(', '));
+			const linkBtn = document.createElement('button');
+			linkBtn.type = 'button';
+			linkBtn.className = 'director-link-btn';
+			linkBtn.textContent = d.name;
+			linkBtn.title = 'View / edit director info';
+			linkBtn.addEventListener('click', () => opts.onViewDirector(d));
+			dirWrap.appendChild(linkBtn);
+		});
+	} else {
+		const noDirSpan = el('span', 'muted small', 'No Program Director ');
+		const addDirBtn = makeBtn('+ Add program director user', 'btn-outline btn-xs', opts.onAddDirector);
+		dirWrap.append(noDirSpan, addDirBtn);
+	}
+
+	leftCol.append(titleWrap, dirWrap);
+
+	const actions = el('div', 'row-actions');
 	let editBtn, saveBtn, cancelBtn, delBtn;
 	function setEditing(editing) {
 		text.style.display = editing ? 'none' : '';
@@ -479,8 +598,8 @@ function buildEditableRow(opts) {
 		if (!confirm(opts.confirmSave)) return;
 		opts.onSave(newName);
 	});
-	cancelBtn = makeBtn('Cancel', 'btn-outline', () => { input.value = opts.value; setEditing(false); });
-	delBtn = makeBtn(opts.deleteLabel, 'btn-danger-text', () => {
+	cancelBtn = makeBtn('Cancel', 'btn-outline', () => { input.value = opts.programName; setEditing(false); });
+	delBtn = makeBtn('Delete', 'btn-danger-text', () => {
 		if (!confirm(opts.confirmDelete)) return;
 		opts.onDelete();
 	});
@@ -491,7 +610,7 @@ function buildEditableRow(opts) {
 	});
 
 	actions.append(editBtn, saveBtn, cancelBtn, delBtn);
-	row.append(text, input, actions);
+	row.append(leftCol, actions);
 	setEditing(false);
 	return row;
 }
@@ -502,9 +621,34 @@ function openSchoolModal(schoolId) {
 
 	const body = el('div');
 	const meta = el('div', 'detail-meta');
+
+	const execWrap = el('span');
+	const execDetails = s.executive_details || [];
+	if (execDetails.length > 0) {
+		execWrap.appendChild(document.createTextNode('Executive: '));
+		execDetails.forEach((ed, idx) => {
+			if (idx > 0) execWrap.appendChild(document.createTextNode(', '));
+			const linkBtn = document.createElement('button');
+			linkBtn.type = 'button';
+			linkBtn.className = 'director-link-btn';
+			linkBtn.textContent = ed.name;
+			linkBtn.title = 'View / edit executive director info';
+			linkBtn.addEventListener('click', () => {
+				openDirectorInfoModal(ed, s.school_name, 'Executive Director', () => openSchoolModal(schoolId));
+			});
+			execWrap.appendChild(linkBtn);
+		});
+	} else {
+		execWrap.appendChild(document.createTextNode('Executive: not assigned '));
+		const addExecBtn = makeBtn('+ Add executive director user', 'btn-outline btn-xs', () => {
+			closeModal('dynModal');
+			openUserModalWithPrefill({ role: 'executive', schoolId: s.school_id });
+		});
+		execWrap.appendChild(addExecBtn);
+	}
+
 	meta.append(
-		el('span', null, 'Executive: ' + (s.executives.length ? s.executives.join(', ') : 'not assigned')),
-		el('span', null, 'Program directors: ' + s.pd_count),
+		execWrap,
 		statusBadge(s.status)
 	);
 	body.appendChild(meta);
@@ -515,14 +659,24 @@ function openSchoolModal(schoolId) {
 	};
 
 	if (s.programs.length) {
-		const ul = el('ul', 'program-list');
-		s.programs.forEach(p => ul.appendChild(buildEditableRow({
-			tag: 'li',
-			className: 'program-item',
-			value: p.program_name,
-			deleteLabel: 'Delete',
+		const ul = el('ul', 'program-list program-manage-list');
+		s.programs.forEach(p => ul.appendChild(buildProgramManageRow({
+			programName: p.program_name,
+			directorDetails: p.director_details || [],
 			confirmSave: 'Save changes to this program?',
 			confirmDelete: 'Delete this program?',
+			onViewDirector: dir => {
+				openDirectorInfoModal(dir, s.school_name + ' — ' + p.program_name, 'Program Director', () => openSchoolModal(schoolId));
+			},
+			onAddDirector: () => {
+				closeModal('dynModal');
+				openUserModalWithPrefill({
+					role: 'program',
+					schoolId: s.school_id,
+					programId: p.program_id,
+					programName: p.program_name
+				});
+			},
 			onSave: name => postText(HANDLER, { action: 'edit_program', program_id: p.program_id, program_name: name })
 				.then(afterChange).catch(err => toast(err.message, 'error')),
 			onDelete: () => postText(HANDLER, { action: 'delete_program', program_id: p.program_id })
@@ -619,9 +773,13 @@ async function openUserModalWithPrefill(opts) {
 		if (opts.role === 'program' && schoolSel.value) {
 			await loadUserFormPrograms();
 			const progSel = document.getElementById('program_id');
-			if (progSel && opts.programName) {
-				const pMatch = [...progSel.options].find(o => o.textContent.trim().toLowerCase() === opts.programName.toLowerCase());
-				if (pMatch) progSel.value = pMatch.value;
+			if (progSel) {
+				if (opts.programId) {
+					progSel.value = String(opts.programId);
+				} else if (opts.programName) {
+					const pMatch = [...progSel.options].find(o => o.textContent.trim().toLowerCase() === opts.programName.toLowerCase());
+					if (pMatch) progSel.value = pMatch.value;
+				}
 			}
 		}
 	}
@@ -666,7 +824,7 @@ function userAction(action, ids, confirmMsg) {
 		.catch(err => toast(err.message, 'error'));
 }
 
-function editUser(u) {
+function editUser(u, onAfterSave) {
 	formModal({
 		title: 'Edit user',
 		fields: [
@@ -675,7 +833,13 @@ function editUser(u) {
 			{ name: 'email', label: 'Email', required: true, value: u.email, type: 'email' }
 		],
 		onSubmit: v => postText(USER_HANDLER, Object.assign({ action: 'edit_user', user_id: u.id }, v))
-			.then(msg => { toast(msg, 'success'); return refreshAll(); })
+			.then(async msg => {
+				toast(msg, 'success');
+				await refreshAll();
+				if (typeof onAfterSave === 'function') {
+					onAfterSave();
+				}
+			})
 	});
 }
 
@@ -688,10 +852,8 @@ function openUserDetails(u) {
 	].forEach(([k, v]) => dl.append(el('dt', null, k), el('dd', null, v)));
 
 	const actions = el('div', 'modal-actions');
-	actions.append(
-		makeBtn('Edit', 'btn-outline', () => editUser(u)),
-		makeBtn('Close', 'btn-primary', () => closeModal('dynModal'))
-	);
+	if (u.role !== 'admin' || u.is_self) actions.append(makeBtn('Edit', 'btn-outline', () => editUser(u)));
+	actions.append(makeBtn('Close', 'btn-primary', () => closeModal('dynModal')));
 	const wrap = el('div');
 	wrap.append(dl, actions);
 	showDyn(u.name, wrap);
@@ -702,7 +864,13 @@ function handleFormSubmit(event) {
 	const form = event.target;
 	const formData = new FormData(form);
 
-	fetch('createuser.php', { method: 'POST', body: formData })
+	if (formData.get('user_role') === 'admin') {
+		const who = ((formData.get('user_first_name') || '') + ' ' + (formData.get('user_last_name') || '')).trim();
+		if (!confirm('Give ' + (who || 'this person') + ' full ADMIN access?\n\nAdmins can create, archive and delete users, schools and programs.')) return;
+		formData.append('confirm_admin', '1');
+	}
+
+	adminFetch('createuser.php', { method: 'POST', body: formData })
 		.then(response => response.json().then(data => ({ ok: response.ok, data })))
 		.then(({ ok, data }) => {
 			if (!ok || data.error) {
@@ -761,7 +929,7 @@ function updateDropdowns() {
 }
 
 function loadUserFormSchools() {
-	return fetch('createuser.php?action=load_schools')
+	return adminFetch('createuser.php?action=load_schools')
 		.then(res => res.json())
 		.then(schools => {
 			const select = document.getElementById('school_id');
@@ -788,7 +956,7 @@ function loadUserFormPrograms() {
 		return Promise.resolve();
 	}
 
-	return fetch('createuser.php?action=load_programs&school_id=' + encodeURIComponent(schoolId))
+	return adminFetch('createuser.php?action=load_programs&school_id=' + encodeURIComponent(schoolId))
 		.then(res => res.json())
 		.then(programs => {
 			programSel.innerHTML = '';
@@ -1512,7 +1680,10 @@ profileMenuContainer.addEventListener('mouseleave', () => profilePanel.classList
 document.addEventListener('click', () => profilePanel.classList.remove('show'));
 
 function handleLogout() {
-	window.location.replace('../login/login.php');
+	// Ends this tab's session on the server (and the whole session if it was the last tab), then leaves.
+	fetch(LOGIN_HANDLER, { method: 'POST', body: new URLSearchParams({ action: 'logout', tabId: getTabId() }) })
+		.catch(() => {})
+		.finally(goToLogin);
 }
 
 window.addEventListener('resize', () => updateLayout(isCollapsed));
@@ -1521,7 +1692,7 @@ window.addEventListener('resize', () => updateLayout(isCollapsed));
 // Init
 // =========================================================================
 
-document.addEventListener('DOMContentLoaded', function () {
+function startAdminPage() {
 	const roleSelect = document.getElementById('user_role');
 	const schoolSelect = document.getElementById('school_id');
 	if (roleSelect) roleSelect.addEventListener('change', updateDropdowns);
@@ -1541,4 +1712,20 @@ document.addEventListener('DOMContentLoaded', function () {
 	renderHome();
 	schoolTable.reload(true);
 	userTable.reload(true);
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+	if (!getTabId()) { goToLogin(); return; }
+
+	// The real checks are in the PHP endpoints; this only keeps non-admins from seeing an empty shell.
+	postJson(HANDLER, { action: 'whoami' })
+		.then(() => {
+			document.documentElement.classList.remove('auth-pending');
+			startAdminPage();
+		})
+		.catch(err => {
+			if (err && err.authFailed) return;   // already redirecting to the login page
+			document.documentElement.classList.remove('auth-pending');
+			document.body.textContent = 'Could not verify your session. Please reload the page.';
+		});
 });

@@ -1,14 +1,7 @@
 <?php
 
-require '../../utilities/PHPMailer/PHPMailer.php';
-require '../../utilities/PHPMailer/SMTP.php';
-require '../../utilities/PHPMailer/Exception.php';
-
-// Aliased so it doesn't shadow PHP's own Exception / PDOException handling.
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception as MailException;
-
-require '../../utilities/database/database.php';
+// Admins only; provides $conn (PDO), $ADMIN, and the mail/email helpers from the login module.
+require __DIR__ . '/require_admin.php';
 
 // Set to false in production.
 $debug = true;
@@ -73,8 +66,17 @@ if ($user_first_name === '' || $user_last_name === '' || $schooluser_given_id ==
 if (!filter_var($user_email, FILTER_VALIDATE_EMAIL)) {
     respond(['error' => 'Please enter a valid email address.'], 400);
 }
-if (!in_array($user_role, ['officer', 'program', 'executive'], true)) {
+if (!in_array($user_role, ['officer', 'program', 'executive', 'admin'], true)) {
     respond(['error' => 'Invalid role.'], 400);
+}
+if ($user_role === 'admin') {
+    // Most powerful role: needs an explicit confirmation and an email that can actually sign in.
+    if (($_POST['confirm_admin'] ?? '') !== '1') {
+        respond(['error' => 'Creating an admin must be confirmed.'], 400);
+    }
+    if (!email_domain_allowed(strtolower($user_email))) {
+        respond(['error' => 'Admin emails must use ' . allowed_domains_text() . ', otherwise they cannot sign in.'], 400);
+    }
 }
 if ($user_role === 'executive' && $school_id <= 0) {
     respond(['error' => 'Please select a school for the executive.'], 400);
@@ -109,9 +111,11 @@ try {
     $token  = bin2hex(random_bytes(32));
     $expiry = date("Y-m-d H:i:s", strtotime("+24 hours"));
     $stmt = $conn->prepare("INSERT INTO passwordresets (schooluser_id, passreset_token, passreset_date_created, passreset_date_expiry, passreset_is_used) VALUES (?, ?, NOW(), ?, 0)");
-    $stmt->execute([$schooluser_id, $token, $expiry]);
+    // Only the SHA-256 hash is stored; reset.php hashes the token from the link before looking it up.
+    $stmt->execute([$schooluser_id, hash('sha256', $token), $expiry]);
 
     $conn->commit();
+    admin_log($conn, (int) $ADMIN['user_id'], 'admin:create_user', ['user_id' => (int) $user_id, 'email' => $user_email, 'role' => $user_role]);
 } catch (Throwable $e) {
     // Catches PDOException too (the old catch only caught PHPMailer's Exception).
     if ($conn->inTransaction()) {
@@ -129,33 +133,24 @@ try {
 // ---------------------------------------------------------------------
 // 5. Send email (after commit, so an email failure doesn't undo the user)
 // ---------------------------------------------------------------------
-try {
-    $mail = new PHPMailer(true);
-    $mail->isSMTP();
-    $mail->Host     = '127.0.0.1';
-    $mail->SMTPAuth = false;
-    $mail->Port     = 1025;
-    $mail->setFrom('no-reply@school.local', 'School System');
-    $mail->addAddress($user_email, $user_first_name);
+$link     = app_url('reset.php', ['token' => $token]);
+$safeName = e($user_first_name);
+$safeLink = e($link);
 
-    $link     = "http://localhost/pages/login/resetpassword_be.php?token=" . urlencode($token);
-    $safeName = htmlspecialchars($user_first_name, ENT_QUOTES, 'UTF-8');
+$sent = send_mail(
+    $user_email,
+    'Create Your Password',
+    "<h3>Welcome, {$safeName}</h3>"
+    . "<p>Click below to set your password:</p>"
+    . "<p><a href='{$safeLink}'>{$safeLink}</a></p>"
+    . "<p>This link expires in 24 hours.</p>",
+    "Welcome, {$user_first_name}. Set your password here: {$link}\nThis link expires in 24 hours."
+);
 
-    $mail->isHTML(true);
-    $mail->Subject = "Create Your Password";
-    $mail->Body = "
-        <h3>Welcome, {$safeName}</h3>
-        <p>Click below to set your password:</p>
-        <a href='{$link}'>{$link}</a>
-        <p>This link expires in 24 hours.</p>
-    ";
-    $mail->send();
-
+if ($sent) {
     respond(['success' => true, 'message' => 'User created and email sent.']);
-} catch (MailException $e) {
-    error_log('Mail error: ' . $e->getMessage());
-    respond([
-        'success' => true,
-        'message' => 'User created, but the email could not be sent. Please resend the password link manually.'
-    ]);
 }
+respond([
+    'success' => true,
+    'message' => 'User created, but the email could not be sent. Please resend the password link manually.'
+]);

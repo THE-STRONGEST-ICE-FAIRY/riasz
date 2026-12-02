@@ -597,3 +597,72 @@ input[type="search"] {
 input[type="search"]:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 .stat-card .stat-value { margin: 4px 0 0; }
 .modal .modal-actions input, .modal .modal-actions button { margin-bottom: 0; }
+
+/* ---------- View / Manage Programs & Director Info ---------- */
+.program-manage-list {
+	list-style: none;
+	padding: 0;
+	margin: 12px 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.program-manage-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 12px;
+	border: 1px solid var(--border-gray);
+	border-radius: 8px;
+	background: #f8fafc;
+}
+.program-manage-main {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	flex: 1;
+}
+.program-manage-title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 600;
+	font-size: 14px;
+	color: var(--text-main);
+}
+.program-edit-input {
+	padding: 4px 8px;
+	font-size: 14px;
+	border: 1px solid var(--primary);
+	border-radius: 6px;
+	width: 100%;
+	max-width: 260px;
+}
+.program-manage-director {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+}
+.director-link-btn {
+	background: none;
+	border: none;
+	padding: 0;
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--primary);
+	cursor: pointer;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.director-link-btn:hover {
+	color: #1d4ed8;
+}
+.btn-xs {
+	padding: 2px 8px !important;
+	font-size: 12px !important;
+	line-height: 1.4 !important;
+}

@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="auth-pending">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Hidden until admin_scripts.js confirms an admin is signed in (fails closed if the script never runs) -->
+    <style>html.auth-pending body { visibility: hidden; }</style>
     <title>RIAS Admin</title>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="datatable.js" defer></script>
@@ -387,6 +389,7 @@
                         <option value="officer">Officer</option>
                         <option value="program">Program Director</option>
                         <option value="executive">Executive Director</option>
+                        <option value="admin">Admin (full access)</option>
                     </select>
 
                     <div id="schoolDropdownContainer" style="display: none;">
