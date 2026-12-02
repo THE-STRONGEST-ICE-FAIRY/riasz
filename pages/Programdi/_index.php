@@ -1,18 +1,20 @@
+<?php
+require_once __DIR__ . '/auth.php';
+requireProgramDirector();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RIAS Program Director Dashboard</title>
-    
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-    
     <link rel="stylesheet" href="Programdistyle.css">
+    <link rel="stylesheet" href="dashboard.css">
 </head>
-<body>
-
+<body class="pd-dashboard">
     <header class="top-nav">
         <div class="logo-section">
             <div class="logo-rias">RIAS</div>
@@ -21,22 +23,23 @@
         <div class="top-nav-right">
             <span class="role-text">PROGRAM DIRECTOR</span>
             <div class="bell-wrapper">
-                <svg class="nav-icon" id="bellIcon" viewBox="0 0 24 24">
-                    <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
-                </svg>
-                <span id="notifBadge" class="notif-badge" style="display: none;">0</span>
+                <button class="bell-button" id="bellIcon" type="button" aria-label="Notifications">
+                    <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+                    </svg>
+                    <span id="notifBadge" class="notif-badge" hidden>0</span>
+                </button>
             </div>
             <div class="notification-dropdown" id="notifDropdown">
                 <div class="notif-header">Recent Notifications</div>
-                <div id="noNotifMsg" style="padding: 15px; font-size: 13px; color: #999; text-align: center;">No new notifications</div>
+                <div id="noNotifMsg" class="empty-notifications">No new notifications</div>
             </div>
-            <!-- Notification Detail Panel -->
-            <div class="notif-detail-panel" id="notifDetailPanel" style="display: none;">
-                <h4 style="margin-bottom: 15px; color: #1e3b99; font-size: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">Notification Details</h4>
-                <div id="detailBody" style="font-size: 13px; color: #555; line-height: 1.6;"></div>
+            <div class="notif-detail-panel" id="notifDetailPanel" hidden>
+                <h4>Notification Details</h4>
+                <div id="detailBody"></div>
             </div>
             <details class="profile-menu">
-                <summary class="profile-circle" aria-label="Account options"></summary>
+                <summary class="profile-circle" id="headerProfile" aria-label="Account options"><span id="headerInitials">PD</span></summary>
                 <div class="profile-panel">
                     <a class="logout-menu-item" href="../login/logout.php">Log out</a>
                 </div>
@@ -47,254 +50,151 @@
     <div class="layout-container">
         <aside class="sidebar" id="sidebar">
             <div class="nav-item" id="menuToggle">
-                <svg viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
                 <span class="nav-label">Menu</span>
             </div>
             <div class="nav-item active" onclick="window.location.href='_index.php'">
-                <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                 <span class="nav-label">Home</span>
             </div>
             <div class="nav-item" onclick="window.location.href='master_list.php'">
-                <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                 <span class="nav-label">Master List</span>
             </div>
             <div class="nav-item" onclick="window.location.href='mapping.php'">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                <span class="nav-label">Mapping</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                <span class="nav-label">Rubrics &amp; Outcomes</span>
             </div>
             <div class="nav-item" onclick="window.location.href='requirements.php'">
-                <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                <span class="nav-label">Student Requirements</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                <span class="nav-label">Progress</span>
             </div>
         </aside>
 
         <main class="main-content">
-            <div class="page-header">
-                <div class="date-container">
-                    <div class="huge-date" id="real-time-date">03/12/2025</div>
-                    <div class="live-time" id="real-time-clock"></div>
+            <div class="page-header pd-page-header">
+                <div class="pd-welcome">
+                    <div class="pd-date-line">
+                        <div class="huge-date" id="real-time-date"></div>
+                        <div class="live-time" id="real-time-clock"></div>
+                    </div>
+                    <h1 id="dashboardGreeting">Welcome</h1>
+                    <p>Here is the latest internship overview for your program.</p>
                 </div>
                 <div class="header-links">
                     <span>You previously logged in on <span id="login-date">Loading...</span> ⟲</span>
-                    <a href="#" id="last-visited-link" style="display: none;">Go to your last visited page: Master List ↩</a>
+                    <a href="#" id="last-visited-link" hidden>Go to your last visited page ↩</a>
                 </div>
             </div>
 
-            <div class="stats-row">
-                <div class="stat-card"><span class="stat-label">Total Users</span><span class="stat-value">214</span></div>
-                <div class="stat-card"><span class="stat-label">Student Intern</span><span class="stat-value">130</span></div>
-                <div class="stat-card"><span class="stat-label">Internship Officer</span><span class="stat-value">1</span></div>
-                <div class="stat-card"><span class="stat-label">Industry Partner</span><span class="stat-value">42</span></div>
-            </div>
+            <p class="dashboard-error" id="dashboardError" role="alert" hidden></p>
 
-            <div class="panel" style="overflow: visible;">
-                <div class="panel-header">
-                    <div class="panel-title">Internship Calendar Events for the Academic Year <b id="display-acad-year">2024-2025</b></div>
-                    <svg style="width: 20px; height: 20px; stroke: #1e3b99; fill: none; stroke-width: 2;" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                </div>
-                <table class="calendar-table">
-                    <thead><tr><th>Date</th><th>Event</th></tr></thead>
-                    <tbody id="calendar-events-tbody">
-                    </tbody>
-                </table>
-                <div class="panel-footer">
-                    <span class="action-btn" id="openTaskModalBtn">
-                        <svg style="width: 16px; height: 16px; stroke: #1e3b99; fill: none; stroke-width: 2;" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        Set Event / Task
-                    </span>
-                    <span class="action-btn" id="changeYearBtn">
-                        <svg style="width: 16px; height: 16px; stroke: #1e3b99; fill: none; stroke-width: 2;" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                        Change Academic Year
-                        <div class="year-dropdown" id="yearDropdown">
-                            <div style="margin-bottom: 10px; font-weight: bold; color: #333; font-size: 14px;">Set Academic Year</div>
-                            <div style="margin-bottom: 10px;">
-                                <label style="font-size: 11px; color: #666; display: block; margin-bottom: 3px;">Start Date</label>
-                                <input type="date" id="acadStartDate" class="input-box" style="padding: 6px 10px;">
-                            </div>
-                            <div style="margin-bottom: 10px;">
-                                <label style="font-size: 11px; color: #666; display: block; margin-bottom: 3px;">End Date</label>
-                                <input type="date" id="acadEndDate" class="input-box" style="padding: 6px 10px;">
-                            </div>
-                            <button id="applyAcadYearBtn" class="add-btn" style="width: 100%; color: #1e3b99; font-weight: bold;">Apply</button>
+            <section class="stats-row pd-stats-row" aria-label="Program summary">
+                <div class="stat-card"><span class="stat-label">Program Interns</span><span class="stat-value" id="statInterns">—</span></div>
+                <div class="stat-card"><span class="stat-label">Deployed</span><span class="stat-value" id="statDeployed">—</span></div>
+                <div class="stat-card"><span class="stat-label">Waiting</span><span class="stat-value" id="statWaiting">—</span></div>
+                <div class="stat-card"><span class="stat-label">Rubrics Scored</span><span class="stat-value" id="statAssessed">—</span></div>
+            </section>
+
+            <div class="pd-dashboard-grid">
+                <section class="panel pd-calendar-panel">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title" id="calendarTitle">Upcoming Internship Events</div>
+                            <p class="panel-subtitle" id="calendarSubtitle">Events for your program and direct notifications</p>
                         </div>
-                    </span>
-                </div>
+                        <svg class="calendar-heading-icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                            <line x1="16" y1="2" x2="16" y2="6"/>
+                            <line x1="8" y1="2" x2="8" y2="6"/>
+                            <line x1="3" y1="10" x2="21" y2="10"/>
+                        </svg>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="calendar-table">
+                            <thead><tr><th>Date</th><th>Event</th></tr></thead>
+                            <tbody id="calendar-events-tbody">
+                                <tr><td colspan="2">Loading events...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="panel-footer pd-calendar-footer">
+                        <span id="calendarRangeSummary">Showing upcoming events</span>
+                        <div class="pd-year-control">
+                            <button class="action-btn" id="changeYearBtn" type="button" aria-expanded="false" aria-controls="yearDropdown">
+                                <svg viewBox="0 0 24 24" aria-hidden="true">
+                                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                                    <line x1="16" y1="2" x2="16" y2="6"/>
+                                    <line x1="8" y1="2" x2="8" y2="6"/>
+                                    <line x1="3" y1="10" x2="21" y2="10"/>
+                                </svg>
+                                Change Academic Year
+                            </button>
+                            <div class="year-dropdown" id="yearDropdown" hidden>
+                                <div class="year-dropdown-title">Set Academic Year</div>
+                                <label for="acadStartDate">Start Date</label>
+                                <input type="date" id="acadStartDate" class="input-box">
+                                <label for="acadEndDate">End Date</label>
+                                <input type="date" id="acadEndDate" class="input-box">
+                                <p class="year-range-error" id="yearRangeError" role="alert" hidden></p>
+                                <div class="pd-year-actions">
+                                    <button class="pd-year-clear" id="clearYearBtn" type="button">Clear</button>
+                                    <button class="pd-year-apply" id="applyAcadYearBtn" type="button">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <aside class="panel pd-profile-panel">
+                    <div class="panel-header">
+                        <div class="panel-title">Program Director</div>
+                    </div>
+                    <div class="pd-profile-content">
+                        <div class="pd-profile-avatar" id="profileAvatar" aria-hidden="true">PD</div>
+                        <h2 id="profileName">Loading profile...</h2>
+                        <p class="pd-profile-role">Program Director</p>
+                        <dl>
+                            <div><dt>Program</dt><dd id="profilePrograms">Loading...</dd></div>
+                            <div><dt>Email</dt><dd id="profileEmail">Loading...</dd></div>
+                        </dl>
+                    </div>
+                </aside>
             </div>
 
-            <div class="bottom-grid">
-                <div class="panel" style="padding: 20px;">
-                    <div style="color: #1e3b99; font-weight: bold; margin-bottom: 15px; border-bottom: 1px dashed #ccc; padding-bottom: 10px;">INTERN1 <span style="font-size: 10px; color: #999;">December - March 2025</span></div>
-                    <div style="display: flex; justify-content: space-between; text-align: center;">
-                        <div><div style="font-size: 10px;"><span style="color: #27bda1;">●</span> Deployed</div><div style="font-size: 24px; color: #27bda1; font-weight: bold;">10</div></div>
-                        <div><div style="font-size: 10px;"><span style="color: #2e96ff;">●</span> Waiting</div><div style="font-size: 24px; color: #2e96ff; font-weight: bold;">13</div></div>
-                        <div><div style="font-size: 10px;"><span style="color: #ff8a8a;">●</span> Undeployed</div><div style="font-size: 24px; color: #ff8a8a; font-weight: bold;">3</div></div>
-                        <div><div style="font-size: 10px;"><span style="color: #999;">●</span> Unlisted</div><div style="font-size: 24px; color: #999; font-weight: bold;">31</div></div>
+            <div class="bottom-grid pd-insights-grid">
+                <section class="panel pd-insight-panel">
+                    <div class="panel-title">Internship Status</div>
+                    <p class="panel-subtitle">Current placement status across your program</p>
+                    <div class="pd-status-grid">
+                        <div><span class="pd-status-dot deployed"></span><span>Deployed</span><strong id="statusDeployed">—</strong></div>
+                        <div><span class="pd-status-dot waiting"></span><span>Waiting</span><strong id="statusWaitingDetail">—</strong></div>
+                        <div><span class="pd-status-dot undeployed"></span><span>Undeployed</span><strong id="statusUndeployed">—</strong></div>
+                        <div><span class="pd-status-dot unlisted"></span><span>Unlisted</span><strong id="statusUnlisted">—</strong></div>
                     </div>
-                </div>
-                <div class="panel" style="padding: 20px; display: flex; flex-direction: column;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-                        <div id="internTotalTitle" style="color: #1e3b99; font-weight: bold; font-size: 20px;">Intern Data</div>
-                        <label for="internDataUpload" style="background: #f0f2f5; color: #333; padding: 5px 10px; border-radius: 4px; font-size: 11px; cursor: pointer; border: 1px solid #ddd; font-weight: bold;">Upload File</label>
-                        <input type="file" id="internDataUpload" accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel" style="display: none;" />
+                </section>
+                <section class="panel pd-insight-panel">
+                    <div class="panel-title">Assessment Progress</div>
+                    <p class="panel-subtitle">Internships with submitted rubric scores</p>
+                    <div class="pd-progress-summary">
+                        <strong id="assessmentProgress">—</strong>
+                        <span id="assessmentCounts">Loading...</span>
                     </div>
-                    <div id="pieChartContainer" style="flex: 1; min-height: 150px; display: flex; align-items: center; justify-content: center; position: relative;">
-                        <canvas id="internPieChart" style="display: none; max-height: 160px;"></canvas>
-                        <div id="chartPlaceholderText" style="color: #999; font-size: 12px; text-align: center; border: 1px dashed #ccc; width: 100%; padding: 30px 0; border-radius: 6px;">Upload a CSV/Excel file to generate a pie chart</div>
+                    <div class="pd-progress-track" role="progressbar" aria-label="Assessment completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <span id="assessmentProgressBar"></span>
                     </div>
-                    <div id="chartLegend" style="font-size: 12px; margin-top: 15px; line-height: 2;">
-                        <!-- Dynamic legend will be rendered here -->
-                    </div>
-                </div>
+                    <div class="pd-average-grade"><span>Average overall grade</span><strong id="averageGrade">—</strong></div>
+                </section>
             </div>
         </main>
     </div>
-
-    <div class="modal-overlay" id="taskModalOverlay">
-        <div class="task-modal">
-            <span class="modal-close" id="closeModalBtn">&times;</span>
-            
-            <div style="position: relative;">
-                <input type="text" class="input-box" id="taskTitle" placeholder="Enter title...">
-                <span style="position: absolute; right: 10px; top: 12px; font-size: 11px; color: #999;">0/30</span>
-            </div>
-
-            <div class="tabs-row">
-                <button class="tab-btn inactive"><svg style="width: 16px; height: 16px; stroke: currentColor; fill: none;" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> EVENT</button>
-                <button class="tab-btn active"><svg style="width: 16px; height: 16px; stroke: currentColor; fill: none;" viewBox="0 0 24 24"><path d="M9 21h6"/><path d="M12 21v-4"/><path d="M12 3a5 5 0 0 0-5 5c0 2 1.5 3.5 2 5.5v1.5a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1.5c.5-2 2-3.5 2-5.5a5 5 0 0 0-5-5z"/></svg> TASK</button>
-            </div>
-
-            <select class="select-box" style="width: 100%; margin-top: 5px;">
-                <option>Evaluation Forms (Industry Partners)</option>
-                <option>Accomplishment Reports</option>
-            </select>
-            
-            <div><button class="add-btn">Add task +</button></div>
-
-            <div class="form-row">
-                <svg class="form-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <input type="date" class="input-box" id="taskDate" style="flex: 2; cursor:pointer;">
-                <input type="time" class="input-box" id="taskStartTime" style="flex: 1; cursor:pointer;">
-                <span>-</span>
-                <input type="time" class="input-box" id="taskEndTime" style="flex: 1; cursor:pointer;">
-            </div>
-
-            <div class="form-row">
-                <svg class="form-icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                <select class="select-box" id="taskRole" style="flex: 1;">
-                    <option value="">Select Role</option>
-                    <option>Industry Partner</option>
-                    <option>Student Intern</option>
-                    <option>Executive Director</option>
-                    <option>Program Director</option>f
-                </select>
-                <select class="select-box" id="taskSchool" style="flex: 1;">
-                    <option value="">Select School</option>
-                    <option value="SoA">School of Architecture</option>
-                    <option value="SoMA">School of Multimedia and Arts</option>
-                    <option value="SoE">School of Engineering</option>
-                    <option value="SoCIT">School of Computing and Information Technologies</option>
-                    <option value="SoM">School Of Management</option>
-                </select>
-                <span>-</span>
-                <select class="select-box" id="taskProgram" style="flex: 1;">
-                    <option value="">All Programs</option>
-                </select>
-            </div>
-
-            <div style="display: flex; align-items: center; gap: 10px; margin-left: 25px;">
-                <input type="checkbox" id="notifyAll" style="width: 18px; height: 18px;">
-                <label for="notifyAll" style="font-size: 14px;">Notify All</label>
-            </div>
-
-            <div class="form-row" style="margin-left: 25px;">
-                <select class="select-box" style="flex: 1;"><option>Email</option><option>System</option></select>
-                <select class="select-box" style="flex: 2;"><option>Wednesday, March 21</option></select>
-                <span style="color: #999; cursor: pointer;">&times;</span>
-            </div>
-            
-            <div style="margin-left: 25px;"><button class="add-btn">Add Notification +</button></div>
-
-            <div class="form-row">
-                <svg class="form-icon" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-                <input type="text" class="input-box" placeholder="Additional details..." style="border: none; border-bottom: 1px solid #ccc; border-radius: 0;">
-            </div>
-
-            <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-top: 10px;">
-                <button class="add-btn" style="display: flex; gap: 5px; align-items: center;">
-                    <span style="color: #27bda1;">●</span> <svg style="width: 14px; height: 14px; stroke: #333; fill: none;" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
-                <button class="save-btn" id="saveTaskBtn">Save</button>
-            </div>
-        </div>
-    </div>
-
 
     <footer class="footer">
         <div class="footer-links"><a href="#">ABOUT US</a> <a href="#">PRIVACY POLICY</a> <a href="#">TERMS OF USE</a></div>
         <div class="footer-copy">Copyright © <span id="current-year"></span> <a href="#">Asia Pacific College</a>. All rights reserved.</div>
     </footer>
 
-    <!-- Load Chart.js for Pie Graph & SheetJS for parsing CSV/Excel -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="script.js"></script>
-    <script> 
-        document.addEventListener('DOMContentLoaded', () => {
-            const reportModal = document.getElementById('detailedReportModal');
-            document.getElementById('openDetailedReportBtn')?.addEventListener('click', () => reportModal?.classList.add('active'));
-            document.getElementById('closeDetailedReportModal')?.addEventListener('click', () => reportModal?.classList.remove('active'));
-            reportModal?.addEventListener('click', (e) => e.target === reportModal && reportModal.classList.remove('active'));
-
-            // Tag Supervisor Logic
-            document.addEventListener('click', (e) => {
-                const isName = e.target.closest('.supervisor-name');
-                
-                // Toggle Dropdown when clicking name
-                if (isName) {
-                    e.stopPropagation();
-                    const drop = isName.nextElementSibling;
-                    const isActive = drop && drop.classList.contains('active');
-                    
-                    // Close any other open dropdowns
-                    document.querySelectorAll('.tag-drop').forEach(d => {
-                        d.style.display = 'none';
-                        d.classList.remove('active');
-                    });
-                    
-                    if (!isActive && drop) {
-                        // Use Fixed positioning so it escapes the table-responsive container clipping
-                        const rect = isName.getBoundingClientRect();
-                        drop.style.position = 'fixed';
-                        drop.style.top = `${rect.bottom + 5}px`;
-                        drop.style.left = `${rect.left}px`; 
-                        drop.style.display = 'block';
-                        drop.classList.add('active');
-                    }
-                } else {
-                    // Close everywhere else
-                    document.querySelectorAll('.tag-drop').forEach(d => {
-                        d.style.display = 'none';
-                        d.classList.remove('active');
-                    });
-                }
-                
-                // Handle Tag Action
-                const isTagBtn = e.target.closest('.tag-supervisor-btn');
-                if (isTagBtn) {
-                    const supervisorName = isTagBtn.closest('td').querySelector('.supervisor-name').innerText;
-                    alert(`You have successfully tagged ${supervisorName}!`);
-                }
-            });
-
-            // Close dropdowns if the user scrolls the inner container
-            document.querySelector('.table-responsive')?.addEventListener('scroll', () => {
-                document.querySelectorAll('.tag-drop').forEach(d => {
-                    d.style.display = 'none';
-                    d.classList.remove('active');
-                });
-            }, { capture: true });
-        });
-    </script>
-<script src="../login/login-date.js"></script>
+    <script src="../login/login-date.js"></script>
 </body>
 </html>

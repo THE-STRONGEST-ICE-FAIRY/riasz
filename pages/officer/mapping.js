@@ -4,6 +4,7 @@ const mappingState = {
     editingOutcomeRow: null,
     editingCriterionRow: null,
     dirty: false,
+    proposalHistory: [],
     period: 'ongoing',
     historyFile: null,
     viewSchoolId: null,
@@ -11,6 +12,7 @@ const mappingState = {
 };
 
 const mappingApiUrl = 'mapping_api.php';
+const mappingCsrfToken = document.querySelector('meta[name="csrf-token"]').content;
 
 function escapeMappingHtml(value) {
     return String(value == null ? '' : value)
@@ -22,7 +24,13 @@ function escapeMappingHtml(value) {
 }
 
 async function mappingRequest(url, options) {
-    const response = await fetch(url, options || { credentials: 'same-origin' });
+    const requestOptions = Object.assign({ credentials: 'same-origin' }, options || {});
+    if (requestOptions.method && requestOptions.method.toUpperCase() === 'POST') {
+        requestOptions.headers = Object.assign({}, requestOptions.headers || {}, {
+            'X-CSRF-Token': mappingCsrfToken
+        });
+    }
+    const response = await fetch(url, requestOptions);
     let payload;
     try {
         payload = await response.json();
@@ -30,7 +38,9 @@ async function mappingRequest(url, options) {
         throw new Error('The mapping service returned an invalid response.');
     }
     if (!response.ok || payload.status !== 'success') {
-        throw new Error(payload.message || 'The mapping request failed.');
+        const requestError = new Error(payload.message || 'The mapping request failed.');
+        requestError.status = response.status;
+        throw requestError;
     }
     return payload.data;
 }
@@ -365,6 +375,57 @@ async function renderOutcomeView(container, school, fileId, readOnly, options) {
             ? 'No Student Outcomes are configured for this program yet. Course outcomes can be saved, but there are no SOs to map.'
             : 'No Student Outcomes are configured for this program yet. Add the program’s Student Outcomes before mapping course outcomes.'}</p>`
         : '';
+    const mappingAuthorityNote = !isReadOnly
+        ? '<p class="mapping-empty-message">You can edit CLO-to-SO links here. Saving a changed mapping sends a proposal to the Program Director; it does not change the official mapping until the PD approves it. CLO text is saved separately from the official mapping.</p>'
+        : '';
+    const proposalData = !isReadOnly && file
+        ? await mappingRequest(`${mappingApiUrl}?action=mapping_proposals&program_id=${selectedProgramId}`)
+        : { proposals: [], pending_proposal: null };
+    const proposalHistory = proposalData.proposals || [];
+    const pendingProposal = proposalData.pending_proposal || null;
+    const hasPendingProposal = !!pendingProposal;
+    const requestedMapping = hasPendingProposal && pendingProposal.submitted_by_current_user
+        ? pendingProposal.requested_mapping
+        : null;
+    mappingState.proposalHistory = proposalHistory;
+    mappingState.currentDetail.proposalHistory = proposalHistory;
+    mappingState.currentDetail.pendingProposal = pendingProposal;
+    mappingState.currentDetail.pendingReviewRequired = hasPendingProposal;
+    const proposalStatusSummary = pendingProposal
+        ? `PD approval status — Pending review (proposal #${pendingProposal.proposal_id})`
+        : proposalHistory.length
+            ? `PD approval status — ${proposalHistory.length} past proposal${proposalHistory.length === 1 ? '' : 's'}`
+            : 'PD approval status — No proposals yet';
+    const proposalHistoryHtml = !isReadOnly && file
+        ? `<details class="io-proposal-panel" aria-label="PD mapping approval status">
+            <summary class="io-proposal-panel__summary">${escapeMappingHtml(proposalStatusSummary)}</summary>
+            <div class="io-proposal-panel__content">
+            <div class="io-proposal-panel__header">
+                <button type="button" class="io-proposal-refresh" onclick="refreshMappingProposalStatus()">REFRESH STATUS</button>
+            </div>
+            ${pendingProposal
+                ? `<p class="io-proposal-lock">Mapping and this outcomes version are locked while proposal #${pendingProposal.proposal_id} awaits PD review. Refresh after the PD decision.</p>`
+                : '<p>No mapping proposal is currently awaiting PD review.</p>'}
+            ${proposalHistory.length
+                ? `<ul class="io-proposal-list">${proposalHistory.map(function (proposal) {
+            const approvedVersion = proposal.approved_so_version === null
+                ? ''
+                : ` · Approved as SO v${proposal.approved_so_version}`;
+            const reviewNote = proposal.review_note
+                ? `<span class="io-proposal-item__review">PD note: ${escapeMappingHtml(proposal.review_note)}</span>`
+                : '';
+            return `<li class="io-proposal-item">
+                <span class="io-proposal-state io-proposal-state--${escapeMappingHtml(proposal.status)}">${escapeMappingHtml(proposal.status)}</span>
+                <span class="io-proposal-item__detail">Proposal #${proposal.proposal_id} · CLO v${proposal.base_co_version} / SO v${proposal.base_so_version}${approvedVersion}${reviewNote}</span>
+            </li>`;
+        }).join('')}</ul>`
+                : '<p>No mapping proposals have been submitted by this IO for this program yet.</p>'}
+            </div>
+        </details>`
+        : '';
+    const requestedMappingNote = requestedMapping !== null
+        ? '<p class="io-proposal-lock">Your requested links are shown in this table. They remain pending and have not changed the official mapping.</p>'
+        : '';
 
     container.innerHTML = `
         <div class="panel">
@@ -374,15 +435,17 @@ async function renderOutcomeView(container, school, fileId, readOnly, options) {
             </div>
             <div class="view-header-actions" style="padding: 0 20px; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button type="button" class="back-btn-box" onclick="${settings.backToHistory ? 'backToViewEditFiles()' : 'showGrid()'}">&larr; ${settings.backToHistory ? 'BACK TO FILES' : 'BACK TO MENU'}</button>
-                ${!isReadOnly && file ? '<button type="button" class="add-btn-box" style="background-color:#28a745" onclick="openOutcomeModal()">+ ADD COURSE OUTCOME</button>' : ''}
+                ${!isReadOnly && file ? `<button type="button" class="add-btn-box" style="background-color:#28a745" onclick="openOutcomeModal()" ${hasPendingProposal ? 'disabled title="Wait for the PD decision before editing this version."' : ''}>+ ADD COURSE OUTCOME</button>` : ''}
                 ${programSelect}
             </div>
             <div class="evaluation-container">
                 ${noFile}
                 ${legacyNotice}
                 ${noStudentOutcomes}
+                ${mappingAuthorityNote}
+                ${requestedMappingNote}
                 ${hasStaleMappings
-                    ? '<p class="mapping-empty-message">This draft contains links to an older Student Outcomes version. Select the current outcomes and save to replace those links.</p>'
+                    ? '<p class="mapping-empty-message">This draft contains links to an older Student Outcomes version. Ask the PD to update its CLO-to-SO mapping.</p>'
                     : ''}
                 <div class="table-responsive">
                     <table class="excel-mapping-table">
@@ -400,31 +463,35 @@ async function renderOutcomeView(container, school, fileId, readOnly, options) {
                             </tr>
                         </thead>
                         <tbody id="mappingOutcomeRows">
-                            ${file && program ? renderOutcomeRows(file, program, studentOutcomes, isReadOnly) : ''}
+                            ${file && program ? renderOutcomeRows(file, program, studentOutcomes, isReadOnly, hasPendingProposal, requestedMapping) : ''}
                         </tbody>
                     </table>
                 </div>
             </div>
+            ${proposalHistoryHtml}
             ${!isReadOnly && file ? `
                 <div class="panel-footer-actions">
                     <span class="mapping-version-note">This version belongs to ${escapeMappingHtml(program ? program.name : 'this program')} only.</span>
+                    <span id="mappingSaveStatus" class="io-mapping-save-status ${hasPendingProposal ? 'io-mapping-save-status--info' : ''}" role="status" aria-live="polite" ${hasPendingProposal ? '' : 'hidden'}>${hasPendingProposal ? `Proposal #${pendingProposal.proposal_id} is awaiting PD review.` : ''}</span>
                     <button type="button" class="btn-cancel" onclick="cancelMappingChanges()">CANCEL CHANGES</button>
-                    <button type="button" class="btn-save" onclick="saveMapping()">SAVE CHANGES</button>
-                    <button type="button" class="btn-submit" onclick="submitMapping()">SUBMIT</button>
+                    <button type="button" class="btn-save" data-save-mapping onclick="saveMapping()" ${hasPendingProposal ? 'disabled title="Wait for the PD decision before editing this version."' : ''}>${hasPendingProposal ? 'AWAITING PD REVIEW' : 'SAVE / REQUEST PD APPROVAL'}</button>
+                    <button type="button" class="btn-submit" onclick="submitMapping()" ${hasPendingProposal ? 'disabled title="Wait for the PD decision before submitting this version."' : ''}>SUBMIT</button>
                 </div>` : ''}
         </div>
     `;
 }
 
-function renderOutcomeRows(file, program, studentOutcomes, readOnly) {
+function renderOutcomeRows(file, program, studentOutcomes, readOnly, mappingLocked, requestedMapping) {
     if (!file.outcomes.length) {
         return `<tr data-empty-row><td class="criteria-text" colspan="${studentOutcomes.length + 1}">
             ${readOnly ? 'No course outcomes in this version.' : 'No course outcomes yet. Use “Add Course Outcome” to begin.'}
         </td></tr>`;
     }
     return file.outcomes.map(function (outcome) {
-        const mappedIds = outcome.program_so_ids[program.id] || [];
-        const actions = readOnly ? '' : `
+        const mappedIds = requestedMapping !== null
+            ? (requestedMapping[String(outcome.id)] || [])
+            : (outcome.program_so_ids[program.id] || []);
+        const actions = readOnly || mappingLocked ? '' : `
             <div class="row-actions" style="display:flex; gap:5px; margin-left:10px;">
                 <button type="button" onclick="openOutcomeModal(true, this)" style="color:#29429c;font-size:10px;font-weight:bold;">EDIT</button>
                 <button type="button" onclick="deleteRow(this)" style="color:#e74c3c;font-size:10px;font-weight:bold;">DEL</button>
@@ -432,8 +499,13 @@ function renderOutcomeRows(file, program, studentOutcomes, readOnly) {
         const checkboxes = studentOutcomes.length
             ? studentOutcomes.map(function (studentOutcome) {
                 const checked = mappedIds.indexOf(studentOutcome.id) !== -1 ? 'checked' : '';
-                const disabled = readOnly ? 'disabled' : '';
-                return `<td class="cell-center"><input type="checkbox" data-so-id="${studentOutcome.id}" ${checked} ${disabled}></td>`;
+                const disabled = readOnly || mappingLocked;
+                const title = readOnly
+                    ? 'Read only.'
+                    : mappingLocked
+                        ? 'Locked while a mapping proposal awaits PD review.'
+                        : 'Changes are submitted to the Program Director for approval.';
+                return `<td class="cell-center"><input type="checkbox" data-so-id="${studentOutcome.id}" ${checked} ${disabled ? 'disabled' : ''} title="${title}"></td>`;
             }).join('')
             : '<td class="cell-center">—</td>';
         return `
@@ -474,11 +546,30 @@ async function changeMappingProgram(programId) {
     }
 }
 
+async function refreshMappingProposalStatus() {
+    const detail = mappingState.currentDetail;
+    if (!detail || detail.type !== 'outcomes' || detail.readOnly) return;
+    if (mappingState.dirty && !confirm('Discard unsaved changes before refreshing the PD approval status?')) return;
+    try {
+        await loadMappingData();
+        const container = document.getElementById(detail.containerId);
+        const school = getSchool(detail.schoolId);
+        await renderOutcomeView(container, school, detail.id, false, {
+            programId: detail.programId,
+            backToHistory: detail.backToHistory
+        });
+        setMappingMessage('PD approval status refreshed.', false);
+    } catch (error) {
+        showMappingError(error);
+    }
+}
+
 function markMappingDirty() {
     mappingState.dirty = true;
 }
 
 function openOutcomeModal(isEdit, button) {
+    if (mappingState.currentDetail && mappingState.currentDetail.pendingReviewRequired) return;
     const modal = document.getElementById('outcomeModal');
     if (!modal) return;
     mappingState.editingOutcomeRow = isEdit && button ? button.closest('[data-outcome-row]') : null;
@@ -499,6 +590,14 @@ function closeOutcomeModal() {
 }
 
 function saveOutcome() {
+    if (mappingState.currentDetail && mappingState.currentDetail.pendingReviewRequired) {
+        setOutcomeSaveStatus(
+            mappingState.currentDetail.containerId,
+            'This outcomes version is locked while the PD reviews the mapping proposal.',
+            'info'
+        );
+        return;
+    }
     const modal = document.getElementById('outcomeModal');
     const input = modal ? modal.querySelector('#outcomeDesc') : null;
     const text = input ? input.value.trim() : '';
@@ -512,7 +611,7 @@ function saveOutcome() {
     } else {
         const program = getProgram(getSchool(mappingState.currentDetail.schoolId), mappingState.currentDetail.programId);
         const checkboxes = program ? program.student_outcomes.map(function (item) {
-            return `<td class="cell-center"><input type="checkbox" data-so-id="${item.id}" onchange="markMappingDirty()"></td>`;
+            return `<td class="cell-center"><input type="checkbox" data-so-id="${item.id}" title="Changes are submitted to the Program Director for approval."></td>`;
         }).join('') : '<td class="cell-center">—</td>';
         const row = document.createElement('tr');
         row.setAttribute('data-outcome-row', '');
@@ -540,10 +639,20 @@ function saveOutcome() {
 }
 
 function deleteRow(button) {
+    if (mappingState.currentDetail && mappingState.currentDetail.pendingReviewRequired) return;
     const row = button.closest('[data-outcome-row], [data-criterion-row]');
     if (!row || !confirm('Are you sure you want to delete this item?')) return;
     row.remove();
     mappingState.dirty = true;
+}
+
+function setOutcomeSaveStatus(containerId, message, type) {
+    const container = document.getElementById(containerId);
+    const status = container ? container.querySelector('#mappingSaveStatus') : null;
+    if (!status) return;
+    status.textContent = message || '';
+    status.className = `io-mapping-save-status${type ? ` io-mapping-save-status--${type}` : ''}`;
+    status.hidden = !message;
 }
 
 async function saveMapping() {
@@ -552,6 +661,18 @@ async function saveMapping() {
         showMappingError(new Error('Create an outcomes file before saving.'));
         return;
     }
+    if (detail.pendingReviewRequired) {
+        setOutcomeSaveStatus(detail.containerId, 'This version is locked while a mapping proposal awaits PD review.', 'info');
+        return;
+    }
+    const saveButton = document.querySelector(`#${detail.containerId} [data-save-mapping]`);
+    if (saveButton && saveButton.disabled) return;
+    if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = 'SAVING...';
+    }
+    setOutcomeSaveStatus(detail.containerId, 'Saving course outcomes and checking the mapping...', 'info');
+
     const rows = Array.from(document.querySelectorAll(`#${detail.containerId} [data-outcome-row]`));
     const outcomes = rows.map(function (row) {
         return {
@@ -562,8 +683,27 @@ async function saveMapping() {
             })
         };
     });
+    const program = getProgram(getSchool(detail.schoolId), detail.programId);
+    const activeSoIds = new Set((program ? program.student_outcomes : []).map(function (item) {
+        return item.id;
+    }));
+    const existingMappings = new Map((detail.file.outcomes || []).map(function (outcome) {
+        return [
+            outcome.id,
+            new Set((outcome.program_so_ids[detail.programId] || []).filter(function (id) {
+                return activeSoIds.has(id);
+            }))
+        ];
+    }));
+    const mappingChanged = outcomes.some(function (outcome) {
+        const previous = existingMappings.get(outcome.id) || new Set();
+        const selected = new Set(outcome.so_ids);
+        return previous.size !== selected.size || Array.from(previous).some(function (id) {
+            return !selected.has(id);
+        });
+    });
     try {
-        await mappingRequest(mappingApiUrl, {
+        const saved = await mappingRequest(mappingApiUrl, {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
@@ -571,9 +711,58 @@ async function saveMapping() {
                 action: 'save_outcomes',
                 id: detail.id,
                 program_id: detail.programId,
-                outcomes: outcomes
+                outcomes: outcomes.map(function (outcome) {
+                    return { id: outcome.id, text: outcome.text };
+                })
             })
         });
+        let proposal = null;
+        if (mappingChanged) {
+            try {
+                proposal = await mappingRequest(mappingApiUrl, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'submit_mapping_proposal',
+                        program_id: detail.programId,
+                        course_outcome_version_id: detail.id,
+                        mapping: outcomes.map(function (outcome, index) {
+                            return {
+                                co_id: saved.outcomes[index].id,
+                                so_ids: outcome.so_ids
+                            };
+                        }),
+                        base_mapping: outcomes.map(function (outcome, index) {
+                            const previous = existingMappings.get(outcome.id) || new Set();
+                            return {
+                                co_id: saved.outcomes[index].id,
+                                so_ids: Array.from(previous)
+                            };
+                        })
+                    })
+                });
+            } catch (error) {
+                const message = `Course outcomes were saved, but the mapping proposal was not submitted: ${error.message}`;
+                if (error.status === 409) {
+                    try {
+                        await loadMappingData();
+                        const container = document.getElementById(detail.containerId);
+                        await renderOutcomeView(container, getSchool(detail.schoolId), detail.id, false, {
+                            programId: detail.programId,
+                            backToHistory: detail.backToHistory
+                        });
+                    } catch (refreshError) {
+                        setOutcomeSaveStatus(detail.containerId, message, 'error');
+                        showMappingError(refreshError);
+                        return;
+                    }
+                }
+                setOutcomeSaveStatus(detail.containerId, message, 'error');
+                showMappingError(new Error(message));
+                return;
+            }
+        }
         await loadMappingData();
         clearMappingMessage();
         const school = getSchool(detail.schoolId);
@@ -582,9 +771,37 @@ async function saveMapping() {
             programId: detail.programId,
             backToHistory: detail.backToHistory
         });
-        setMappingMessage('Course outcomes and Student Outcome selections saved for this program.', false);
+        const message = proposal
+            ? `Mapping proposal #${proposal.proposal_id} submitted and awaiting PD approval. The official mapping has not changed.`
+            : 'Course outcomes saved. No mapping changes needed PD approval.';
+        setOutcomeSaveStatus(detail.containerId, message, 'success');
+        setMappingMessage(
+            message,
+            false
+        );
     } catch (error) {
+        if (error.status === 409) {
+            try {
+                await loadMappingData();
+                const container = document.getElementById(detail.containerId);
+                await renderOutcomeView(container, getSchool(detail.schoolId), detail.id, false, {
+                    programId: detail.programId,
+                    backToHistory: detail.backToHistory
+                });
+            } catch (refreshError) {
+                setOutcomeSaveStatus(detail.containerId, `Save failed: ${error.message}`, 'error');
+                showMappingError(refreshError);
+                return;
+            }
+        }
+        setOutcomeSaveStatus(detail.containerId, `Save failed: ${error.message}`, 'error');
         showMappingError(error);
+    } finally {
+        const currentSaveButton = document.querySelector(`#${detail.containerId} [data-save-mapping]`);
+        if (currentSaveButton && !(mappingState.currentDetail && mappingState.currentDetail.pendingReviewRequired)) {
+            currentSaveButton.disabled = false;
+            currentSaveButton.textContent = 'SAVE / REQUEST PD APPROVAL';
+        }
     }
 }
 
@@ -610,6 +827,10 @@ async function submitMapping() {
     if (!detail || detail.type !== 'outcomes' || !detail.id || detail.readOnly) return;
     if (mappingState.dirty) {
         alert('Save your changes before submitting this version.');
+        return;
+    }
+    if (detail.pendingReviewRequired) {
+        showMappingError(new Error('A mapping proposal is awaiting PD review. Wait for the PD decision before submitting this outcomes version.'));
         return;
     }
     if (!confirm('Submit this program’s outcomes version? It will become read-only for this program.')) return;

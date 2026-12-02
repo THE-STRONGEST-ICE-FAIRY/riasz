@@ -5,12 +5,16 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
     header('Location: ../login/login.php');
     exit;
 }
+if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf'], ENT_QUOTES, 'UTF-8') ?>">
     <title>Master List - RIAS Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -170,7 +174,7 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
 
     <!-- Add User Modal -->
     <div class="modal-overlay" id="addUserModal">
-        <div class="task-modal">
+        <div class="task-modal" style="max-height: 90vh; overflow-y: auto;">
             <span class="modal-close" id="closeAddUserModal">&times;</span>
             <h2 style="font-weight: 500; color: #1e3b99; margin-bottom: 5px;">Add New User</h2>
             <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Fill in the details to add a user to the directory.</p>
@@ -207,35 +211,94 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 </div>
             </div>
 
-            <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+            <div id="schoolProgramRow" style="display: none; gap: 15px; margin-bottom: 15px;">
+                <div id="schoolSelectWrapper" style="flex: 1;">
+                    <label for="newUserSchool" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">School</label>
+                    <select id="newUserSchool" class="input-box" disabled>
+                        <option value="">Loading schools...</option>
+                    </select>
+                </div>
+                <div id="programSelectWrapper" style="flex: 1;">
+                    <label for="newUserProgram" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Program</label>
+                    <select id="newUserProgram" class="input-box" disabled>
+                        <option value="">Select a school first</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="roleTextFieldsRow" style="display: flex; gap: 15px; margin-bottom: 20px;">
                 <div style="flex: 1;" id="compSchoolWrapper">
                     <label id="lblCompSchool" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Company</label>
                     <input type="text" id="newUserCompSchool" class="input-box" placeholder="e.g. TechCorp">
+                    <select id="newUserCompanySelect" class="input-box" style="display: none; margin-bottom: 8px;">
+                        <option value="">Add a new company</option>
+                    </select>
+                    <small id="companySelectionHelp" style="display: none; color: #666;">Existing companies share their saved address and schedule. Choose Add a new company for a different address or schedule.</small>
                 </div>
-                <div style="flex: 1;">
+                <div style="flex: 1;" id="deptProgWrapper">
                     <label id="lblDeptProg" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Department</label>
                     <input type="text" id="newUserDeptProg" class="input-box" placeholder="e.g. BSIT">
                 </div>
             </div>
 
             <div id="industryExtraFields" style="display: none; flex-direction: column; gap: 15px; margin-bottom: 20px;">
-                <div style="display: flex; gap: 15px;">
+                <div style="display: flex; flex-direction: column; gap: 15px;">
                     <div style="flex: 1;">
                         <label style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Business Address</label>
                         <input type="text" id="newPartnerAddress" class="input-box" placeholder="e.g. 123 Tech Street">
                     </div>
                     <div style="flex: 1;">
-                        <label style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Business Hours</label>
-                        <input type="text" id="newPartnerHours" class="input-box" placeholder="e.g. Mon-Fri, 9:00 AM - 6:00 PM">
+                        <fieldset style="border: 1px solid #ddd; border-radius: 6px; padding: 12px;">
+                            <legend style="font-size: 12px; font-weight: bold; color: #555; padding: 0 5px;">Business Hours</legend>
+                            <label style="display: flex; align-items: center; gap: 7px; margin-bottom: 10px; font-size: 13px;">
+                                <input type="checkbox" id="businessHoursUnknown">
+                                Partner schedule unavailable
+                            </label>
+                            <div id="businessHoursPicker" style="display: grid; gap: 8px;"></div>
+                            <input type="hidden" id="newPartnerHours">
+                            <p style="font-size: 12px; color: #666; margin: 10px 0 0;">Select open days and set their hours. Leave closed days unchecked, or select this option if the partner's hours are unknown.</p>
+                            <p id="businessHoursLegacy" style="display: none; font-size: 12px; color: #9a3412; margin: 8px 0 0;"></p>
+                        </fieldset>
                     </div>
                 </div>
                 <div>
-                    <label style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Company Logo (Upload Image)</label>
+                    <label style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Company Logo</label>
                     <input type="file" id="newPartnerLogoFile" accept="image/*" class="input-box" style="padding: 9px 15px; cursor: pointer;">
+                    <div id="companyLogoPreview" style="display: none; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: #666;"></div>
                 </div>
             </div>
 
             <button class="save-btn" id="saveNewUserBtn" style="width: 100%;">Add User</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="assignPlacementModal">
+        <div class="task-modal" role="dialog" aria-modal="true" aria-labelledby="placementModalTitle" style="max-width: 520px;">
+            <button type="button" class="modal-close" id="closePlacementModal" aria-label="Close" style="border: 0; padding: 0; background: transparent; line-height: 1;">&times;</button>
+            <h2 id="placementModalTitle" style="font-weight: 500; color: #1e3b99; margin-bottom: 5px;">Assign Industry Partner</h2>
+            <p id="placementStudentName" style="color: #666; font-size: 13px; margin-bottom: 15px;"></p>
+
+            <label for="placementPartnerSelect" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Registered Industry Partner</label>
+            <select id="placementPartnerSelect" class="input-box" style="margin-bottom: 15px;">
+                <option value="">Loading industry partners...</option>
+            </select>
+
+            <div style="display: flex; gap: 15px; margin-bottom: 20px;">
+                <div style="flex: 1;">
+                    <label for="placementStartDate" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Start date (optional)</label>
+                    <input type="date" id="placementStartDate" class="input-box">
+                </div>
+                <div style="flex: 1;">
+                    <label for="placementJobRole" style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Job role (optional)</label>
+                    <input type="text" id="placementJobRole" class="input-box" maxlength="255" placeholder="e.g. Software Intern">
+                </div>
+            </div>
+
+            <p id="placementErrorMessage" role="alert" style="display: none; color: #b42318; font-size: 13px; margin: 0 0 12px;"></p>
+            <div style="display: flex; justify-content: flex-end; gap: 10px;">
+                <button type="button" id="cancelPlacementBtn" class="filter-btn">Cancel</button>
+                <button type="button" id="savePlacementBtn" class="save-btn">Record Placement</button>
+            </div>
         </div>
     </div>
 
@@ -337,11 +400,320 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
             const roleSelect = document.getElementById('newUserRole');
             const compSchoolWrapper = document.getElementById('compSchoolWrapper');
             const lblCompSchool = document.getElementById('lblCompSchool');
+            const companyNameInput = document.getElementById('newUserCompSchool');
+            const companySelect = document.getElementById('newUserCompanySelect');
+            const companySelectionHelp = document.getElementById('companySelectionHelp');
+            const partnerAddressInput = document.getElementById('newPartnerAddress');
+            const companyLogoInput = document.getElementById('newPartnerLogoFile');
+            const companyLogoPreview = document.getElementById('companyLogoPreview');
             const lblDeptProg = document.getElementById('lblDeptProg');
+            const deptProgWrapper = document.getElementById('deptProgWrapper');
+            const schoolProgramRow = document.getElementById('schoolProgramRow');
+            const schoolSelect = document.getElementById('newUserSchool');
+            const programSelect = document.getElementById('newUserProgram');
             const industryExtraFields = document.getElementById('industryExtraFields');
             const statusWrapper = document.getElementById('statusWrapper');
             const newUserStatus = document.getElementById('newUserStatus');
             const userDirectory = new Map();
+            let assignmentPrograms = [];
+            let assignmentCompanies = [];
+            let assignmentIndustryPartners = [];
+            const businessDayCodes = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+            const businessDayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            const businessHoursPicker = document.getElementById('businessHoursPicker');
+            const businessHoursLegacy = document.getElementById('businessHoursLegacy');
+            const businessHoursUnknown = document.getElementById('businessHoursUnknown');
+            const businessHourControls = new Map();
+            let businessHoursLocked = false;
+            let selectedPlacementUserId = null;
+            const placementModal = document.getElementById('assignPlacementModal');
+            const placementPartnerSelect = document.getElementById('placementPartnerSelect');
+            const placementStartDate = document.getElementById('placementStartDate');
+            const placementJobRole = document.getElementById('placementJobRole');
+            const placementErrorMessage = document.getElementById('placementErrorMessage');
+            const savePlacementBtn = document.getElementById('savePlacementBtn');
+
+            const businessHoursHeader = document.createElement('div');
+            businessHoursHeader.style.cssText = 'display:grid;grid-template-columns:minmax(90px,1fr) 1fr 1fr;gap:8px;font-size:11px;font-weight:bold;color:#666;';
+            ['Open day', 'Opens', 'Closes'].forEach(text => {
+                const heading = document.createElement('span');
+                heading.textContent = text;
+                businessHoursHeader.appendChild(heading);
+            });
+            businessHoursPicker.appendChild(businessHoursHeader);
+
+            function updateBusinessHoursControls() {
+                businessHoursUnknown.disabled = businessHoursLocked;
+                businessDayCodes.forEach(day => {
+                    const controls = businessHourControls.get(day);
+                    controls.open.disabled = businessHoursLocked || businessHoursUnknown.checked;
+                    controls.start.disabled = businessHoursLocked || businessHoursUnknown.checked || !controls.open.checked;
+                    controls.end.disabled = businessHoursLocked || businessHoursUnknown.checked || !controls.open.checked;
+                    controls.start.required = !businessHoursUnknown.checked && controls.open.checked;
+                    controls.end.required = !businessHoursUnknown.checked && controls.open.checked;
+                });
+            }
+
+            businessDayCodes.forEach((day, index) => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:grid;grid-template-columns:minmax(90px,1fr) 1fr 1fr;gap:8px;align-items:center;';
+
+                const label = document.createElement('label');
+                label.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:13px;';
+                const open = document.createElement('input');
+                open.type = 'checkbox';
+                open.setAttribute('aria-label', `${businessDayNames[index]} open`);
+                label.append(open, document.createTextNode(businessDayNames[index]));
+
+                const start = document.createElement('input');
+                start.type = 'time';
+                start.className = 'input-box';
+                start.setAttribute('aria-label', `${businessDayNames[index]} opening time`);
+                start.disabled = true;
+
+                const end = document.createElement('input');
+                end.type = 'time';
+                end.className = 'input-box';
+                end.setAttribute('aria-label', `${businessDayNames[index]} closing time`);
+                end.disabled = true;
+
+                open.addEventListener('change', () => {
+                    if (open.checked) {
+                        start.value = start.value || '09:00';
+                        end.value = end.value || '17:00';
+                    }
+                    updateBusinessHoursControls();
+                });
+                row.append(label, start, end);
+                businessHoursPicker.appendChild(row);
+                businessHourControls.set(day, { open, start, end });
+            });
+            businessHoursUnknown.addEventListener('change', updateBusinessHoursControls);
+
+            function timeToInput(value) {
+                const match = value.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+                if (!match) return null;
+                let hour = Number(match[1]) % 12;
+                if (match[3] === 'PM') hour += 12;
+                return `${String(hour).padStart(2, '0')}:${match[2]}`;
+            }
+
+            function loadBusinessHours(value, emptyMeansUnknown = false) {
+                businessHoursUnknown.checked = false;
+                businessDayCodes.forEach(day => {
+                    const controls = businessHourControls.get(day);
+                    controls.open.checked = false;
+                    controls.start.value = '';
+                    controls.end.value = '';
+                    controls.start.disabled = true;
+                    controls.end.disabled = true;
+                    controls.start.required = false;
+                    controls.end.required = false;
+                });
+                if (String(value || '').trim() === 'Schedule unknown'
+                    || (emptyMeansUnknown && String(value || '').trim() === '')) {
+                    businessHoursUnknown.checked = true;
+                    businessHoursLegacy.textContent = '';
+                    businessHoursLegacy.style.display = 'none';
+                    updateBusinessHoursControls();
+                    return;
+                }
+
+                const segments = String(value || '').split(';').map(segment => segment.trim()).filter(Boolean);
+                let parsedAll = true;
+                const dayIndexes = Object.fromEntries(businessDayCodes.map((day, index) => [day, index]));
+                segments.forEach(segment => {
+                    const match = segment.match(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:-(Mon|Tue|Wed|Thu|Fri|Sat|Sun))?: (Closed|(\d{1,2}:\d{2} (?:AM|PM))-(\d{1,2}:\d{2} (?:AM|PM)))$/);
+                    if (!match) {
+                        parsedAll = false;
+                        return;
+                    }
+                    const first = dayIndexes[match[1]];
+                    const last = match[2] ? dayIndexes[match[2]] : first;
+                    if (last < first) {
+                        parsedAll = false;
+                        return;
+                    }
+                    const times = match[3] === 'Closed' ? null : [match[4], match[5]];
+                    for (let index = first; index <= last; index++) {
+                        if (!times) continue;
+                        const controls = businessHourControls.get(businessDayCodes[index]);
+                        controls.open.checked = true;
+                        controls.start.value = timeToInput(times[0]) || '';
+                        controls.end.value = timeToInput(times[1]) || '';
+                        controls.start.disabled = false;
+                        controls.end.disabled = false;
+                        controls.start.required = true;
+                        controls.end.required = true;
+                    }
+                });
+
+                businessHoursLegacy.textContent = '';
+                businessHoursLegacy.style.display = 'none';
+                if (segments.length && !parsedAll) {
+                    businessHoursLegacy.textContent = `Previously saved hours could not be loaded into the schedule picker: ${value}. Set the hours below to replace them.`;
+                    businessHoursLegacy.style.display = 'block';
+                }
+                updateBusinessHoursControls();
+            }
+
+            function collectBusinessHours() {
+                if (businessHoursUnknown.checked) {
+                    return { schedule: {}, formatted: 'Schedule unknown', unknown: true };
+                }
+                const schedule = {};
+                const formattedDays = [];
+                for (const day of businessDayCodes) {
+                    const controls = businessHourControls.get(day);
+                    if (!controls.open.checked) continue;
+                    if (!controls.start.value || !controls.end.value || controls.start.value === controls.end.value) {
+                        return { error: 'For each open day, choose different opening and closing times.' };
+                    }
+                    schedule[day] = { start: controls.start.value, end: controls.end.value };
+                    const formatTime = value => {
+                        const [hourText, minute] = value.split(':');
+                        const hour = Number(hourText);
+                        return `${hour % 12 || 12}:${minute} ${hour >= 12 ? 'PM' : 'AM'}`;
+                    };
+                    formattedDays.push(`${day}: ${formatTime(controls.start.value)}-${formatTime(controls.end.value)}`);
+                }
+                const formatted = formattedDays.join('; ');
+                if (formatted.length > 255) {
+                    return { error: 'The selected schedule is too long to save. Reduce the number of open days.' };
+                }
+                return { schedule, formatted, unknown: false };
+            }
+
+            function renderIndustryPartnerOptions() {
+                placementPartnerSelect.replaceChildren(new Option(
+                    assignmentIndustryPartners.length ? 'Select an Industry Partner' : 'No registered partners available',
+                    ''
+                ));
+                assignmentIndustryPartners.forEach(partner => {
+                    const name = `${partner.user_first_name || ''} ${partner.user_last_name || ''}`.trim()
+                        || partner.company_name
+                        || 'Industry Partner';
+                    const details = [partner.company_name, partner.department_name].filter(Boolean).join(' - ');
+                    placementPartnerSelect.add(new Option(
+                        details ? `${name} - ${details}` : name,
+                        partner.supervisor_id
+                    ));
+                });
+                placementPartnerSelect.disabled = assignmentIndustryPartners.length === 0;
+            }
+
+            function renderProgramOptions() {
+                const schoolId = schoolSelect.value;
+                programSelect.replaceChildren(new Option(
+                    schoolId ? 'Select a Program' : 'Select a school first',
+                    ''
+                ));
+                assignmentPrograms
+                    .filter(program => String(program.school_id) === schoolId)
+                    .forEach(program => {
+                        programSelect.add(new Option(program.program_name, program.program_id));
+                    });
+                programSelect.disabled = !schoolId || programSelect.options.length === 1;
+            }
+
+            function renderCompanyOptions() {
+                companySelect.replaceChildren(new Option('Add a new company', ''));
+                const nameCounts = new Map();
+                assignmentCompanies.forEach(company => {
+                    const key = company.company_name.trim().toLocaleLowerCase();
+                    nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+                });
+                assignmentCompanies.forEach(company => {
+                    const duplicateName = nameCounts.get(company.company_name.trim().toLocaleLowerCase()) > 1;
+                    const label = duplicateName
+                        ? `${company.company_name} (company #${company.company_id})`
+                        : company.company_name;
+                    companySelect.add(new Option(label, company.company_id));
+                });
+            }
+
+            function updateCompanySelection() {
+                const isIndustryPartner = roleSelect.value === 'industry';
+                const company = assignmentCompanies.find(item => String(item.company_id) === companySelect.value);
+                const selectingExistingCompany = Boolean(company);
+                companyNameInput.style.display = isIndustryPartner && selectingExistingCompany ? 'none' : '';
+                companyNameInput.required = isIndustryPartner && !selectingExistingCompany;
+                companySelect.style.display = isIndustryPartner ? 'block' : 'none';
+                companySelectionHelp.style.display = isIndustryPartner ? 'block' : 'none';
+                companyLogoPreview.replaceChildren();
+                companyLogoPreview.style.display = isIndustryPartner ? 'flex' : 'none';
+
+                if (!isIndustryPartner) {
+                    partnerAddressInput.readOnly = false;
+                    businessHoursLocked = false;
+                    companyLogoInput.disabled = true;
+                    updateBusinessHoursControls();
+                    return;
+                }
+
+                companyLogoInput.disabled = Boolean(company && company.company_logo_path);
+                if (company && company.company_logo_path) {
+                    const image = document.createElement('img');
+                    image.src = '../../' + company.company_logo_path;
+                    image.alt = 'Company logo';
+                    image.style.cssText = 'max-width:48px;max-height:48px;object-fit:contain;';
+                    companyLogoPreview.append(image, document.createTextNode("Using this company's saved logo."));
+                } else {
+                    companyLogoPreview.textContent = company
+                        ? "No company logo is saved yet; upload one to share it with this company's contacts."
+                        : "This logo will be shared with the company's contacts.";
+                }
+
+                if (selectingExistingCompany) {
+                    if (company.company_address) {
+                        partnerAddressInput.value = company.company_address;
+                    }
+                    partnerAddressInput.readOnly = Boolean(company.company_address);
+                    if (company.company_business_hours) {
+                        businessHoursLocked = true;
+                        businessHoursUnknown.checked = company.company_business_hours === 'Schedule unknown';
+                        loadBusinessHours(company.company_business_hours);
+                    } else {
+                        businessHoursLocked = false;
+                        updateBusinessHoursControls();
+                    }
+                } else {
+                    partnerAddressInput.readOnly = false;
+                    businessHoursLocked = false;
+                    updateBusinessHoursControls();
+                }
+            }
+
+            async function loadAssignmentLookups() {
+                const response = await fetch('manage_users.php?action=lookups');
+                const result = await response.json();
+                if (!response.ok || !Array.isArray(result.schools) || !Array.isArray(result.programs)
+                    || !Array.isArray(result.industry_partners) || !Array.isArray(result.companies)) {
+                    throw new Error(result.error || 'Could not load assignment options.');
+                }
+
+                assignmentPrograms = result.programs;
+                assignmentCompanies = result.companies;
+                assignmentIndustryPartners = result.industry_partners;
+                schoolSelect.replaceChildren(new Option('Select a School', ''));
+                result.schools.forEach(school => {
+                    schoolSelect.add(new Option(school.school_name, school.school_id));
+                });
+                schoolSelect.disabled = result.schools.length === 0;
+                renderProgramOptions();
+                renderCompanyOptions();
+                renderIndustryPartnerOptions();
+            }
+
+            schoolSelect.addEventListener('change', renderProgramOptions);
+            companySelect.addEventListener('change', () => {
+                companyNameInput.value = '';
+                partnerAddressInput.value = '';
+                companyLogoInput.value = '';
+                businessHoursLocked = false;
+                loadBusinessHours('');
+                updateCompanySelection();
+            });
 
             function appendCell(row, value) {
                 const cell = document.createElement('td');
@@ -350,9 +722,12 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 return cell;
             }
 
-            function appendActions(row) {
+            function appendActions(row, user) {
                 const cell = document.createElement('td');
-                cell.innerHTML = '<div class="row-meatball"><button class="meatball-btn">⋮</button><div class="meatball-drop"><button class="edit-btn">Edit</button><button class="remove-btn" style="color: #e74c3c;">Remove</button></div></div>';
+                const placementAction = user.role_key === 'student' && user.can_assign_placement
+                    ? '<button class="assign-ip-btn">Assign IP</button>'
+                    : '';
+                cell.innerHTML = `<div class="row-meatball"><button class="meatball-btn">⋮</button><div class="meatball-drop">${placementAction}<button class="edit-btn">Edit</button><button class="remove-btn" style="color: #e74c3c;">Remove</button></div></div>`;
                 row.appendChild(cell);
             }
 
@@ -407,6 +782,7 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                     const item = document.createElement('div');
                     const strong = document.createElement('b');
                     strong.textContent = label + ' ';
+                    if (label === 'Business Hours:') item.style.whiteSpace = 'pre-wrap';
                     item.append(strong, document.createTextNode(value || '—'));
                     grid.appendChild(item);
                 });
@@ -429,7 +805,7 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 appendCell(row, user.name);
                 if (user.role_key === 'student') {
                     appendCell(row, user.company_name);
-                    appendCell(row, user.role_detail);
+                    appendCell(row, user.program_id ? user.role_detail : 'Unassigned');
                     appendCell(row, user.email);
                     appendStatus(row, user.status);
                 } else if (user.role_key === 'industry') {
@@ -441,13 +817,15 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                     appendCell(row, user.email);
                 } else if (user.role_key === 'exec' || user.role_key === 'prog') {
                     appendCell(row, user.school_name);
-                    appendCell(row, user.role_detail);
+                    appendCell(row, user.role_key === 'exec'
+                        ? '—'
+                        : (user.program_id ? user.role_detail : 'Unassigned'));
                     appendCell(row, user.email);
                 } else {
                     appendCell(row, user.intern_count || user.role_detail || '0');
                     appendCell(row, user.email);
                 }
-                appendActions(row);
+                appendActions(row, user);
                 tbody.appendChild(row);
 
                 if (user.role_key === 'industry') {
@@ -475,14 +853,76 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 setupExpandableRows();
             }
 
-            loadUsers().catch(error => {
-                console.error('Could not load IO user directory:', error);
+            loadAssignmentLookups().then(loadUsers).catch(error => {
+                console.error('Could not load IO user directory or assignment options:', error);
                 alert(error.message);
             });
+
+            function closePlacementModal() {
+                placementModal.classList.remove('active');
+                selectedPlacementUserId = null;
+                placementErrorMessage.style.display = 'none';
+                placementErrorMessage.textContent = '';
+            }
+
+            document.getElementById('closePlacementModal').addEventListener('click', closePlacementModal);
+            document.getElementById('cancelPlacementBtn').addEventListener('click', closePlacementModal);
+
+            savePlacementBtn.addEventListener('click', async () => {
+                if (!selectedPlacementUserId) {
+                    placementErrorMessage.textContent = 'Select a student intern from the directory first.';
+                    placementErrorMessage.style.display = 'block';
+                    return;
+                }
+                if (!placementPartnerSelect.value) {
+                    placementErrorMessage.textContent = 'Choose a registered industry partner.';
+                    placementErrorMessage.style.display = 'block';
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('action', 'assign_placement');
+                formData.append('intern_user_id', String(selectedPlacementUserId));
+                formData.append('supervisor_id', placementPartnerSelect.value);
+                formData.append('start_date', placementStartDate.value);
+                formData.append('job_role', placementJobRole.value.trim());
+                formData.append('csrf_token', document.querySelector('meta[name="csrf-token"]').content);
+
+                savePlacementBtn.disabled = true;
+                placementErrorMessage.style.display = 'none';
+                try {
+                    const response = await fetch('manage_users.php', {
+                        method: 'POST',
+                        body: formData
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.error || 'Could not record this placement.');
+                    }
+
+                    await loadUsers();
+                    closePlacementModal();
+                    alert(result.message);
+                } catch (error) {
+                    placementErrorMessage.textContent = error.message;
+                    placementErrorMessage.style.display = 'block';
+                } finally {
+                    savePlacementBtn.disabled = assignmentIndustryPartners.length === 0;
+                }
+            });
             
-            addUserBtn.addEventListener('click', () => {
+            addUserBtn.addEventListener('click', async () => {
+                try {
+                    await loadAssignmentLookups();
+                } catch (error) {
+                    alert(error.message);
+                    return;
+                }
+
                 editingRow = null;
                 roleSelect.disabled = false;
+                loadBusinessHours('');
+                document.getElementById('newPartnerHours').value = '';
                 document.querySelector('.task-modal h2').innerText = "Add New User";
                 document.getElementById('saveNewUserBtn').innerText = "Add User";
                 document.querySelectorAll('.task-modal .input-box').forEach(input => {
@@ -490,6 +930,8 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 });
                 document.getElementById('newUserRole').value = 'student';
                 document.getElementById('newUserRole').dispatchEvent(new Event('change'));
+                companySelect.value = '';
+                updateCompanySelection();
                 addUserModal.classList.add('active');
             });
             
@@ -505,52 +947,73 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 industryExtraFields.style.display = 'none'; // Hide by default
                 statusWrapper.style.display = 'none';
                 newUserStatus.innerHTML = '';
+                const needsSchool = role === 'student' || role === 'exec' || role === 'prog';
+                const needsProgram = role === 'student' || role === 'prog';
+                schoolProgramRow.style.display = needsSchool ? 'flex' : 'none';
+                document.getElementById('schoolSelectWrapper').style.display = needsSchool ? 'block' : 'none';
+                document.getElementById('programSelectWrapper').style.display = needsProgram ? 'block' : 'none';
+                compSchoolWrapper.style.display = 'none';
+                deptProgWrapper.style.display = 'none';
+                companySelect.style.display = 'none';
+                companyNameInput.style.display = '';
+                companyNameInput.required = false;
                 
                 if (role === 'student') {
                     statusWrapper.style.display = 'block';
                     newUserStatus.innerHTML = '<option value="Active">Active</option><option value="Waiting">Waiting</option><option value="Undeployed">Undeployed</option>';
                     compSchoolWrapper.style.display = 'block';
                     lblCompSchool.innerText = 'Company';
-                    lblDeptProg.innerText = 'Department';
                 } else if (role === 'officer') {
-                    compSchoolWrapper.style.display = 'none';
+                    deptProgWrapper.style.display = 'block';
                     lblDeptProg.innerText = 'No. of Interns';
                 } else if (role === 'exec' || role === 'prog') {
-                    compSchoolWrapper.style.display = 'block';
-                    lblCompSchool.innerText = 'School';
-                    lblDeptProg.innerText = 'Program';
+                    schoolSelect.value = '';
+                    renderProgramOptions();
                 } else if (role === 'industry') {
                     statusWrapper.style.display = 'block';
                     newUserStatus.innerHTML = '<option value="New Partner">New Partner</option><option value="Active Partner">Active Partner</option><option value="Inactive Partner">Inactive Partner</option>';
                     compSchoolWrapper.style.display = 'block';
+                    deptProgWrapper.style.display = 'block';
                     lblCompSchool.innerText = 'Company';
                     lblDeptProg.innerText = 'Department';
                     industryExtraFields.style.display = 'flex'; // Show extra fields
-                } else {
-                    compSchoolWrapper.style.display = 'block';
-                    lblCompSchool.innerText = 'Company';
-                    lblDeptProg.innerText = 'Department';
+                    updateCompanySelection();
                 }
             });
             
             // Save user records to the database.
             saveNewUserBtn.addEventListener('click', async () => {
                 const role = roleSelect.value;
+                const businessHours = role === 'industry' ? collectBusinessHours() : null;
+                if (businessHours && businessHours.error) {
+                    alert(businessHours.error);
+                    return;
+                }
+
                 const formData = new FormData();
                 formData.append('action', editingRow ? 'update' : 'create');
                 formData.append('role', role);
                 formData.append('name', document.getElementById('newUserName').value.trim());
                 formData.append('email', document.getElementById('newUserEmail').value.trim());
-                formData.append('company_name', role === 'industry' || role === 'student'
-                    ? document.getElementById('newUserCompSchool').value.trim()
+                formData.append('company_name', role === 'industry' && companySelect.value
+                    ? ''
+                    : (role === 'industry' || role === 'student' ? companyNameInput.value.trim() : ''));
+                formData.append('company_id', role === 'industry' ? companySelect.value : '');
+                formData.append('school_id', role === 'student' || role === 'exec' || role === 'prog'
+                    ? schoolSelect.value
                     : '');
-                formData.append('school_name', role === 'exec' || role === 'prog'
-                    ? document.getElementById('newUserCompSchool').value.trim()
+                formData.append('program_id', role === 'student' || role === 'prog'
+                    ? programSelect.value
                     : '');
-                formData.append('role_detail', document.getElementById('newUserDeptProg').value.trim());
+                formData.append('role_detail', role === 'industry' || role === 'officer'
+                    ? document.getElementById('newUserDeptProg').value.trim()
+                    : '');
                 formData.append('status', newUserStatus.value);
                 formData.append('business_address', document.getElementById('newPartnerAddress').value.trim());
-                formData.append('business_hours', document.getElementById('newPartnerHours').value.trim());
+                formData.append('business_hours', role === 'industry'
+                    ? JSON.stringify(businessHours.schedule)
+                    : '{}');
+                formData.append('business_hours_unknown', role === 'industry' && businessHours.unknown ? '1' : '0');
                 if (editingRow) formData.append('user_id', editingRow.dataset.userId);
 
                 const logoInput = document.getElementById('newPartnerLogoFile');
@@ -571,6 +1034,7 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                         throw new Error(result.error || 'Could not save this user.');
                     }
 
+                    await loadAssignmentLookups();
                     await loadUsers();
                     editingRow = null;
                     addUserModal.classList.remove('active');
@@ -578,9 +1042,12 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                     document.getElementById('newUserName').value = '';
                     document.getElementById('newUserEmail').value = '';
                     document.getElementById('newUserCompSchool').value = '';
+                    companySelect.value = '';
+                    updateCompanySelection();
                     document.getElementById('newUserDeptProg').value = '';
                     document.getElementById('newPartnerAddress').value = '';
                     document.getElementById('newPartnerHours').value = '';
+                    loadBusinessHours('');
                     logoInput.value = '';
                     alert(result.message);
                 } catch (error) {
@@ -647,6 +1114,29 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                 } else {
                     document.querySelectorAll('.meatball-drop').forEach(d => d.classList.remove('active'));
                 }
+
+                if (e.target.closest('.assign-ip-btn')) {
+                    const row = e.target.closest('tr');
+                    const user = row ? userDirectory.get(Number(row.dataset.userId)) : null;
+                    if (!user || !user.can_assign_placement) {
+                        alert('This intern is unavailable for a new industry partner assignment.');
+                        return;
+                    }
+                    selectedPlacementUserId = user.id;
+                    document.getElementById('placementStudentName').textContent = user.name;
+                    placementPartnerSelect.value = '';
+                    placementStartDate.value = '';
+                    placementJobRole.value = '';
+                    placementErrorMessage.style.display = 'none';
+                    placementErrorMessage.textContent = '';
+                    if (assignmentIndustryPartners.length === 0) {
+                        placementErrorMessage.textContent = 'No registered industry partners are available to assign.';
+                        placementErrorMessage.style.display = 'block';
+                    }
+                    savePlacementBtn.disabled = assignmentIndustryPartners.length === 0;
+                    placementModal.classList.add('active');
+                    return;
+                }
                 
                 // Remove users by archiving them so related records remain intact.
                 if (e.target.closest('.remove-btn')) {
@@ -684,12 +1174,17 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                     roleSelect.value = user.role_key;
                     roleSelect.disabled = true;
                     roleSelect.dispatchEvent(new Event('change'));
+                    if (user.role_key === 'student' || user.role_key === 'exec' || user.role_key === 'prog') {
+                        schoolSelect.value = user.school_id ? String(user.school_id) : '';
+                        renderProgramOptions();
+                        programSelect.value = user.program_id ? String(user.program_id) : '';
+                    }
                     document.getElementById('newUserName').value = user.name;
                     document.getElementById('newUserEmail').value = user.email;
                     document.getElementById('newUserCompSchool').value =
-                        user.role_key === 'exec' || user.role_key === 'prog'
-                            ? user.school_name
-                            : user.company_name;
+                        user.role_key === 'student'
+                            ? (user.profile_company_name || '')
+                            : (user.role_key === 'industry' ? user.company_name : '');
                     document.getElementById('newUserDeptProg').value =
                         user.role_key === 'officer' ? user.intern_count || user.role_detail : user.role_detail;
                     newUserStatus.value = user.role_key === 'industry'
@@ -697,6 +1192,15 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
                         : user.status;
                     document.getElementById('newPartnerAddress').value = user.business_address;
                     document.getElementById('newPartnerHours').value = user.business_hours;
+                    loadBusinessHours(user.business_hours, true);
+                    if (user.role_key === 'industry') {
+                        companySelect.value = user.company_id ? String(user.company_id) : '';
+                        if (companySelect.value) companyNameInput.value = '';
+                        updateCompanySelection();
+                    } else {
+                        companySelect.value = '';
+                        updateCompanySelection();
+                    }
                     document.getElementById('newPartnerLogoFile').value = '';
                     addUserModal.classList.add('active');
                 }

@@ -62,6 +62,13 @@
                 </svg>
                 <span class="nav-label">Master List</span>
             </div>
+            <div class="nav-item" onclick="window.location.href='mapping_proposals.php'">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+                    <path d="m8.6 13.5 6.8 4m0-11-6.8 4" />
+                </svg>
+                <span class="nav-label">Mapping Proposal</span>
+            </div>
         </aside>
 
         <main class="main-content">

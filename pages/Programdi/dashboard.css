@@ -1,0 +1,536 @@
+.pd-dashboard [hidden] {
+    display: none !important;
+}
+
+.pd-dashboard .bell-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    color: white;
+}
+
+.pd-dashboard .profile-circle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #29429c;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.pd-dashboard .pd-page-header {
+    align-items: flex-start;
+    gap: 20px;
+}
+
+.pd-dashboard .pd-welcome {
+    min-width: 0;
+}
+
+.pd-dashboard .pd-date-line {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.pd-dashboard .pd-date-line .huge-date {
+    font-size: 15px;
+    font-weight: 500;
+    color: #687386;
+}
+
+.pd-dashboard .pd-date-line .live-time {
+    font-size: 13px;
+    color: #687386;
+}
+
+.pd-dashboard .pd-welcome h1 {
+    margin-bottom: 5px;
+    color: #202b40;
+    font-size: 30px;
+    font-weight: 600;
+}
+
+.pd-dashboard .pd-welcome > p,
+.pd-dashboard .panel-subtitle {
+    color: #687386;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.pd-dashboard .header-links {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    padding-top: 20px;
+    text-align: right;
+}
+
+.pd-dashboard .header-links a[hidden] {
+    display: none;
+}
+
+.pd-dashboard .dashboard-error {
+    margin: -8px 0 20px;
+    padding: 12px 16px;
+    border: 1px solid #f1b8b8;
+    border-radius: 8px;
+    background: #fff3f3;
+    color: #9c2929;
+    font-size: 14px;
+}
+
+.pd-dashboard .pd-stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+    padding: 20px 24px;
+}
+
+.pd-dashboard .stat-card {
+    min-width: 0;
+}
+
+.pd-dashboard .stat-label {
+    color: #687386;
+    font-size: 13px;
+}
+
+.pd-dashboard .stat-value {
+    color: #29429c;
+    font-size: 26px;
+}
+
+.pd-dashboard-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(250px, 1fr);
+    gap: 20px;
+    margin-bottom: 20px;
+    align-items: stretch;
+}
+
+.pd-dashboard .pd-calendar-panel {
+    overflow: visible;
+}
+
+.pd-dashboard .pd-calendar-panel,
+.pd-dashboard .pd-profile-panel {
+    margin-bottom: 0;
+}
+
+.pd-dashboard .pd-calendar-panel .panel-header {
+    min-height: 82px;
+}
+
+.pd-dashboard .pd-calendar-panel .panel-title,
+.pd-dashboard .pd-profile-panel .panel-title,
+.pd-dashboard .pd-insight-panel .panel-title {
+    color: #202b40;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.pd-dashboard .panel-subtitle {
+    margin-top: 5px;
+}
+
+.pd-dashboard .calendar-heading-icon {
+    width: 21px;
+    height: 21px;
+    flex: none;
+    fill: none;
+    stroke: #29429c;
+    stroke-width: 1.8;
+}
+
+.pd-dashboard .calendar-table th {
+    color: #687386;
+    font-size: 12px;
+}
+
+.pd-dashboard .calendar-table td {
+    color: #3c4658;
+    line-height: 1.5;
+}
+
+.pd-dashboard .calendar-table tbody tr:nth-child(n) td {
+    background: #fff;
+}
+
+.pd-dashboard .calendar-table tbody tr + tr td {
+    border-top: 1px solid #edf0f4;
+}
+
+.pd-dashboard .pd-profile-content {
+    padding: 8px 24px 24px;
+    text-align: center;
+}
+
+.pd-dashboard .pd-profile-avatar {
+    display: flex;
+    width: 82px;
+    height: 82px;
+    margin: 0 auto 13px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: #e9edf8;
+    color: #29429c;
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.pd-dashboard .pd-profile-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.pd-dashboard .pd-profile-content h2 {
+    overflow-wrap: anywhere;
+    color: #202b40;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.pd-dashboard .pd-profile-role {
+    margin: 5px 0 20px;
+    color: #687386;
+    font-size: 13px;
+}
+
+.pd-dashboard .pd-profile-content dl {
+    display: grid;
+    gap: 13px;
+    text-align: left;
+}
+
+.pd-dashboard .pd-profile-content dl > div {
+    padding-top: 11px;
+    border-top: 1px solid #edf0f4;
+}
+
+.pd-dashboard .pd-profile-content dt {
+    margin-bottom: 4px;
+    color: #687386;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.pd-dashboard .pd-profile-content dd {
+    overflow-wrap: anywhere;
+    color: #333d50;
+    font-size: 13px;
+}
+
+.pd-dashboard .pd-insights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.pd-dashboard .pd-insight-panel {
+    min-width: 0;
+    margin-bottom: 0;
+    padding: 22px;
+}
+
+.pd-dashboard .pd-status-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 20px;
+    margin-top: 20px;
+}
+
+.pd-dashboard .pd-status-grid > div {
+    display: grid;
+    grid-template-columns: 10px 1fr auto;
+    gap: 8px;
+    align-items: center;
+    color: #505b6d;
+    font-size: 13px;
+}
+
+.pd-dashboard .pd-status-grid strong {
+    color: #202b40;
+    font-size: 17px;
+}
+
+.pd-dashboard .pd-status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+}
+
+.pd-dashboard .pd-status-dot.deployed { background: #27bda1; }
+.pd-dashboard .pd-status-dot.waiting { background: #2e96ff; }
+.pd-dashboard .pd-status-dot.undeployed { background: #ff8a8a; }
+.pd-dashboard .pd-status-dot.unlisted { background: #9aa2ad; }
+
+.pd-dashboard .pd-progress-summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.pd-dashboard .pd-progress-summary strong {
+    color: #29429c;
+    font-size: 25px;
+}
+
+.pd-dashboard .pd-progress-summary span,
+.pd-dashboard .pd-average-grade {
+    color: #687386;
+    font-size: 12px;
+}
+
+.pd-dashboard .pd-progress-track {
+    height: 9px;
+    margin: 12px 0 20px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #e9edf4;
+}
+
+.pd-dashboard .pd-progress-track span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: #27bda1;
+    transition: width 0.3s ease;
+}
+
+.pd-dashboard .pd-average-grade {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #edf0f4;
+}
+
+.pd-dashboard .pd-average-grade strong {
+    color: #202b40;
+    font-size: 14px;
+}
+
+.pd-dashboard .empty-notifications {
+    padding: 15px;
+    color: #687386;
+    font-size: 13px;
+    text-align: center;
+}
+
+.pd-dashboard .notif-item {
+    width: 100%;
+    color: #3c4658;
+    text-align: left;
+}
+
+.pd-dashboard .notif-detail-panel h4 {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #eee;
+    color: #29429c;
+    font-size: 15px;
+}
+
+.pd-dashboard .notif-detail-panel p {
+    margin: 8px 0;
+    line-height: 1.5;
+}
+
+.pd-dashboard .notif-detail-panel time {
+    color: #687386;
+    font-size: 12px;
+}
+
+@media screen and (max-width: 960px) {
+    .pd-dashboard .main-content {
+        padding: 24px;
+    }
+
+    .pd-dashboard-grid {
+        grid-template-columns: minmax(0, 1.5fr) minmax(220px, 1fr);
+    }
+}
+
+@media screen and (max-width: 720px) {
+    .pd-dashboard .top-nav {
+        height: auto;
+        min-height: 70px;
+        padding: 12px 16px;
+    }
+
+    .pd-dashboard .top-nav-right {
+        gap: 12px;
+    }
+
+    .pd-dashboard .role-text {
+        font-size: 11px;
+        letter-spacing: 0.5px;
+    }
+
+    .pd-dashboard .logo-rias {
+        font-size: 28px;
+    }
+
+    .pd-dashboard .logo-text {
+        font-size: 9px;
+        letter-spacing: 1.5px;
+    }
+
+    .pd-dashboard .main-content {
+        padding: 20px 16px;
+    }
+
+    .pd-dashboard .pd-page-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .pd-dashboard .pd-welcome h1 {
+        font-size: 25px;
+    }
+
+    .pd-dashboard .header-links {
+        align-items: flex-start;
+        padding-top: 0;
+        text-align: left;
+    }
+
+    .pd-dashboard .pd-stats-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        padding: 18px;
+    }
+
+    .pd-dashboard-grid,
+    .pd-dashboard .pd-insights-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pd-dashboard .calendar-table th,
+    .pd-dashboard .calendar-table td {
+        padding: 12px;
+    }
+
+    .pd-dashboard .footer {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 16px;
+    }
+}
+
+@media screen and (max-width: 420px) {
+    .pd-dashboard .logo-section {
+        gap: 8px;
+    }
+
+    .pd-dashboard .logo-text {
+        letter-spacing: 1px;
+    }
+
+    .pd-dashboard .top-nav-right {
+        gap: 8px;
+    }
+
+    .pd-dashboard .role-text {
+        display: none;
+    }
+
+    .pd-dashboard .pd-status-grid {
+        gap: 12px;
+    }
+}
+
+.pd-dashboard .pd-calendar-footer {
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+}
+
+.pd-dashboard .pd-year-control {
+    position: relative;
+}
+
+.pd-dashboard .pd-calendar-footer .action-btn {
+    color: #29429c;
+    font: inherit;
+}
+
+.pd-dashboard .pd-calendar-footer .action-btn svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.pd-dashboard .year-dropdown {
+    right: 0;
+    bottom: calc(100% + 8px);
+    width: 260px;
+    max-width: calc(100vw - 32px);
+    padding: 16px;
+    cursor: default;
+}
+
+.pd-dashboard .year-dropdown-title {
+    margin-bottom: 12px;
+    color: #202b40;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.pd-dashboard .year-dropdown label {
+    display: block;
+    margin: 10px 0 4px;
+    color: #687386;
+    font-size: 12px;
+}
+
+.pd-dashboard .year-dropdown .input-box {
+    padding: 8px 10px;
+}
+
+.pd-dashboard .year-range-error {
+    margin-top: 10px;
+    color: #a33131;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.pd-dashboard .pd-year-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.pd-dashboard .pd-year-clear,
+.pd-dashboard .pd-year-apply {
+    padding: 7px 12px;
+    border: 1px solid #d5dbe6;
+    border-radius: 5px;
+    color: #29429c;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.pd-dashboard .pd-year-apply {
+    border-color: #29429c;
+    background: #29429c;
+    color: white;
+}
+
+.pd-dashboard .pd-year-actions button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+}

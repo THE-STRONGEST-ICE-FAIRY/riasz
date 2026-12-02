@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . '/auth.php';
+requireProgramDirector();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -56,11 +60,11 @@
             </div>
             <div class="nav-item" onclick="window.location.href='mapping.php'">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                <span class="nav-label">Mapping</span>
+                <span class="nav-label">Rubrics &amp; Outcomes</span>
             </div>
             <div class="nav-item" onclick="window.location.href='requirements.php'">
                 <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                <span class="nav-label">Student Requirements</span>
+                <span class="nav-label">Progress</span>
             </div>
         </aside>
 
@@ -109,17 +113,8 @@
                 <div id="tab-student" class="tab-content active table-responsive">
                     <table class="master-table">
                         <thead><tr><th>NAME</th><th>COMPANY</th><th>DEPARTMENT</th><th>EMAIL</th><th>STATUS</th><th style="width: 40px;"></th></tr></thead>
-                        <tbody>
-                            <tr>
-                                <td>John Doe</td><td>TechCorp</td><td>BSIT</td><td>john.doe@student.apc.edu.ph</td>
-                                <td><span style="color:#27bda1; font-weight:bold;">Active</span></td>
-                                <td><button class="view-info-btn" style="background: #e3f2fd; border: 1px solid #bbdefb; padding: 5px 10px; border-radius: 4px; color: #1e88e5; cursor: pointer; font-weight: 500;">View Info</button></td>
-                            </tr>
-                            <tr>
-                                <td>Jane Smith</td><td>Innovate Inc</td><td>BSCS</td><td>jane.s@student.apc.edu.ph</td>
-                                <td><span style="color:#2e96ff; font-weight:bold;">Waiting</span></td>
-                                <td><button class="view-info-btn" style="background: #e3f2fd; border: 1px solid #bbdefb; padding: 5px 10px; border-radius: 4px; color: #1e88e5; cursor: pointer; font-weight: 500;">View Info</button></td>
-                            </tr>
+                        <tbody id="programInternsTbody">
+                            <tr><td colspan="6">Loading assigned interns...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -128,27 +123,8 @@
                 <div id="tab-industry" class="tab-content table-responsive">
                     <table class="master-table">
                         <thead><tr><th>NAME</th><th>COMPANY</th><th>DEPARTMENT</th><th>EMAIL</th><th style="width: 40px;"></th></tr></thead>
-                        <tbody>
-                            <tr class="partner-row" style="cursor: pointer;" title="Click to view details">
-                                <td>Mark Johnson</td><td>Creative Studio</td><td>Design</td><td>mark.j@creativestudio.com</td>
-                                <td><button class="view-info-btn" style="background: #e3f2fd; border: 1px solid #bbdefb; padding: 5px 10px; border-radius: 4px; color: #1e88e5; cursor: pointer; font-weight: 500;">View Info</button></td>
-                            </tr>
-                            <tr class="partner-details" style="display: none;">
-                                <td colspan="5" style="background-color: #f9fafc; padding: 20px; border-bottom: 2px solid #eaeaea;">
-                                    <div style="display: flex; gap: 25px; align-items: flex-start;">
-                                        <div style="width: 80px; height: 80px; background: #fff; border: 1px dashed #ccc; border-radius: 8px; display: flex; justify-content: center; align-items: center; font-size: 10px; color: #999; font-weight: bold;">LOGO</div>
-                                        <div style="flex: 1; line-height: 1.6; font-size: 13px; color: #555;">
-                                            <h3 style="margin-bottom: 8px; color: #1e3b99; font-size: 16px;">Creative Studio</h3>
-                                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-                                                <div><b>Company Address:</b> 123 Innovation Drive, Tech City</div>
-                                                <div><b>Company Email:</b> contact@creativestudio.com</div>
-                                                <div><b>Business Hours:</b> Mon-Fri, 9:00 AM - 6:00 PM</div>
-                                                <div><b>Status:</b> <span class="partner-status-text"><span style="color: #27bda1; font-weight: bold;">Active Partner</span></span></div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </td>
-                            </tr>
+                        <tbody id="programPartnersTbody">
+                            <tr><td colspan="5">Loading industry partners...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -157,15 +133,8 @@
                 <div id="tab-officer" class="tab-content table-responsive">
                     <table class="master-table">
                         <thead><tr><th>NAME</th><th>NO OF INTERNS</th><th>EMAIL</th><th style="width: 40px;"></th></tr></thead>
-                        <tbody>
-                            <tr>
-                                <td>Ada Lovelace</td><td>130</td><td>adal@apc.edu.ph</td>
-                                <td><button class="view-info-btn" style="background: #e3f2fd; border: 1px solid #bbdefb; padding: 5px 10px; border-radius: 4px; color: #1e88e5; cursor: pointer; font-weight: 500;">View Info</button></td>
-                            </tr>
-                            <tr>
-                                <td>Richard Stallman</td><td>84</td><td>richards@apc.edu.ph</td>
-                                <td><button class="view-info-btn" style="background: #e3f2fd; border: 1px solid #bbdefb; padding: 5px 10px; border-radius: 4px; color: #1e88e5; cursor: pointer; font-weight: 500;">View Info</button></td>
-                            </tr>
+                        <tbody id="programOfficersTbody">
+                            <tr><td colspan="4">Loading internship officers...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -344,26 +313,14 @@
                     const cols = row.querySelectorAll('td');
                     const tabId = row.closest('.tab-content').id;
 
-                    let name = cols[0].innerText;
-                    let company = '-';
-                    let school = '-';
-                    let status = 'Active';
-                    let jobRole = 'Not Specified';
-                    let supervisor = 'Not Assigned'; // Placeholder supervisor logic
-
-                    if (tabId === 'tab-student') {
-                        company = cols[1].innerText;
-                        school = cols[2].innerText;
-                        status = cols[4].innerText.trim();
-                        jobRole = 'Student Intern';
-                    } else if (tabId === 'tab-industry') {
-                        company = cols[1].innerText;
-                        school = cols[2].innerText;
-                        jobRole = 'Industry Partner';
-                    } else if (tabId === 'tab-officer') {
-                        school = 'Asia Pacific College';
-                        jobRole = 'Internship Officer';
-                    }
+                    const name = row.dataset.name || cols[0].innerText;
+                    const company = row.dataset.company || (cols[1] ? cols[1].innerText : '-');
+                    const school = row.dataset.department || (cols[2] ? cols[2].innerText : '-');
+                    const status = row.dataset.status || 'Active';
+                    const jobRole = row.dataset.role || (tabId === 'tab-student'
+                        ? 'Student Intern'
+                        : tabId === 'tab-industry' ? 'Industry Partner' : 'Internship Officer');
+                    const supervisor = row.dataset.supervisor || 'Not Assigned';
 
                     document.getElementById('infoName').innerText = name;
                     document.getElementById('infoSchool').innerText = school;
@@ -390,31 +347,9 @@
                 });
             }
             
-            // --- 5. Expandable Industry Partner Rows ---
-            function setupExpandableRows() {
-                const partnerRows = document.querySelectorAll('.partner-row');
-                partnerRows.forEach(row => {
-                    if (row.dataset.hasListener) return; // Prevent duplicate listeners
-                    row.dataset.hasListener = "true";
-                    
-                    row.addEventListener('click', (e) => {
-                        if (e.target.closest('.view-info-btn')) return; // Ignore View Info clicks
-                        const nextRow = row.nextElementSibling;
-                        if (nextRow && nextRow.classList.contains('partner-details')) {
-                            if (nextRow.style.display === 'none') {
-                                nextRow.style.display = 'table-row';
-                                row.style.backgroundColor = '#f4f6f9';
-                            } else {
-                                nextRow.style.display = 'none';
-                                row.style.backgroundColor = '';
-                            }
-                        }
-                    });
-                });
-            }
-            setupExpandableRows();
         });
     </script>
+    <script src="master_list.js"></script>
 <script src="../login/login-date.js"></script>
 </body>
 </html>

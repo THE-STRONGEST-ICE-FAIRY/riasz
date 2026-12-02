@@ -164,7 +164,7 @@
                                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                                 <div><b>Company Address:</b> 123 Innovation Drive, Tech City</div>
                                                 <div><b>Company Email:</b> contact@creativestudio.com</div>
-                                                <div><b>Business Hours:</b> Mon-Fri, 9:00 AM - 6:00 PM</div>
+                                                <div><b>Business Hours:</b> Mon-Fri: 9:00 AM-5:00 PM; Sat: 10:00 AM-2:00 PM; Sun: Closed</div>
                                                 <div><b>Status:</b> <span class="partner-status-text"><span style="color: #27bda1; font-weight: bold;">Active Partner</span></span></div>
                                             </div>
                                         </div>
@@ -256,7 +256,7 @@
 
     <!-- Add User Modal -->
     <div class="modal-overlay" id="addUserModal">
-        <div class="task-modal">
+        <div class="task-modal" style="max-height: 90vh; overflow-y: auto;">
             <span class="modal-close" id="closeAddUserModal">&times;</span>
             <h2 style="font-weight: 500; color: #1e3b99; margin-bottom: 5px;">Add New User</h2>
             <p style="color: #666; font-size: 13px; margin-bottom: 15px;">Fill in the details to add a user to the directory.</p>
@@ -305,14 +305,22 @@
             </div>
 
             <div id="industryExtraFields" style="display: none; flex-direction: column; gap: 15px; margin-bottom: 20px;">
-                <div style="display: flex; gap: 15px;">
+                <div style="display: flex; flex-direction: column; gap: 15px;">
                     <div style="flex: 1;">
                         <label style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Business Address</label>
                         <input type="text" id="newPartnerAddress" class="input-box" placeholder="e.g. 123 Tech Street">
                     </div>
                     <div style="flex: 1;">
-                        <label style="font-size: 12px; font-weight: bold; color: #555; display: block; margin-bottom: 5px;">Business Hours</label>
-                        <input type="text" id="newPartnerHours" class="input-box" placeholder="e.g. Mon-Fri, 9:00 AM - 6:00 PM">
+                        <fieldset style="border: 1px solid #ddd; border-radius: 6px; padding: 12px;">
+                            <legend style="font-size: 12px; font-weight: bold; color: #555; padding: 0 5px;">Business Hours</legend>
+                            <label style="display: flex; align-items: center; gap: 7px; margin-bottom: 10px; font-size: 13px;">
+                                <input type="checkbox" id="businessHoursUnknown">
+                                Partner schedule unavailable
+                            </label>
+                            <div id="businessHoursPicker" style="display: grid; gap: 8px;"></div>
+                            <input type="hidden" id="newPartnerHours">
+                            <p style="font-size: 12px; color: #666; margin: 10px 0 0;">Select open days and set their hours. Leave closed days unchecked, or select this option if the partner's hours are unknown.</p>
+                        </fieldset>
                     </div>
                 </div>
                 <div>
@@ -427,9 +435,110 @@
             const industryExtraFields = document.getElementById('industryExtraFields');
             const statusWrapper = document.getElementById('statusWrapper');
             const newUserStatus = document.getElementById('newUserStatus');
+            const businessDayCodes = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+            const businessDayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            const businessHourControls = new Map();
+            const businessHoursPicker = document.getElementById('businessHoursPicker');
+            const businessHoursUnknown = document.getElementById('businessHoursUnknown');
+
+            const businessHoursHeader = document.createElement('div');
+            businessHoursHeader.style.cssText = 'display:grid;grid-template-columns:minmax(90px,1fr) 1fr 1fr;gap:8px;font-size:11px;font-weight:bold;color:#666;';
+            ['Open day', 'Opens', 'Closes'].forEach(text => {
+                const heading = document.createElement('span');
+                heading.textContent = text;
+                businessHoursHeader.appendChild(heading);
+            });
+            businessHoursPicker.appendChild(businessHoursHeader);
+
+            function updateBusinessHoursControls() {
+                businessDayCodes.forEach(day => {
+                    const controls = businessHourControls.get(day);
+                    controls.open.disabled = businessHoursUnknown.checked;
+                    controls.start.disabled = businessHoursUnknown.checked || !controls.open.checked;
+                    controls.end.disabled = businessHoursUnknown.checked || !controls.open.checked;
+                });
+            }
+
+            businessDayCodes.forEach((day, index) => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:grid;grid-template-columns:minmax(90px,1fr) 1fr 1fr;gap:8px;align-items:center;';
+
+                const label = document.createElement('label');
+                label.style.cssText = 'display:flex;align-items:center;gap:6px;font-size:13px;';
+                const open = document.createElement('input');
+                open.type = 'checkbox';
+                open.setAttribute('aria-label', `${businessDayNames[index]} open`);
+                label.append(open, document.createTextNode(businessDayNames[index]));
+
+                const start = document.createElement('input');
+                start.type = 'time';
+                start.className = 'input-box';
+                start.setAttribute('aria-label', `${businessDayNames[index]} opening time`);
+                start.disabled = true;
+
+                const end = document.createElement('input');
+                end.type = 'time';
+                end.className = 'input-box';
+                end.setAttribute('aria-label', `${businessDayNames[index]} closing time`);
+                end.disabled = true;
+
+                open.addEventListener('change', () => {
+                    if (open.checked) {
+                        start.value = start.value || '09:00';
+                        end.value = end.value || '17:00';
+                    }
+                    updateBusinessHoursControls();
+                });
+                row.append(label, start, end);
+                businessHoursPicker.appendChild(row);
+                businessHourControls.set(day, { open, start, end });
+            });
+            businessHoursUnknown.addEventListener('change', updateBusinessHoursControls);
+
+            function resetBusinessHours() {
+                businessHoursUnknown.checked = false;
+                businessDayCodes.forEach(day => {
+                    const controls = businessHourControls.get(day);
+                    controls.open.checked = false;
+                    controls.start.value = '';
+                    controls.end.value = '';
+                    controls.start.disabled = true;
+                    controls.end.disabled = true;
+                });
+                document.getElementById('newPartnerHours').value = '';
+                updateBusinessHoursControls();
+            }
+
+            function collectBusinessHours() {
+                if (businessHoursUnknown.checked) {
+                    document.getElementById('newPartnerHours').value = 'Schedule unknown';
+                    return { formatted: 'Schedule unknown', unknown: true };
+                }
+                const formattedDays = [];
+                for (const day of businessDayCodes) {
+                    const controls = businessHourControls.get(day);
+                    if (!controls.open.checked) continue;
+                    if (!controls.start.value || !controls.end.value || controls.start.value === controls.end.value) {
+                        return { error: 'For each open day, choose different opening and closing times.' };
+                    }
+                    const formatTime = value => {
+                        const [hourText, minute] = value.split(':');
+                        const hour = Number(hourText);
+                        return `${hour % 12 || 12}:${minute} ${hour >= 12 ? 'PM' : 'AM'}`;
+                    };
+                    formattedDays.push(`${day}: ${formatTime(controls.start.value)}-${formatTime(controls.end.value)}`);
+                }
+                const formatted = formattedDays.join('; ');
+                if (formatted.length > 255) {
+                    return { error: 'The selected schedule is too long to save. Reduce the number of open days.' };
+                }
+                document.getElementById('newPartnerHours').value = formatted;
+                return { formatted, unknown: false };
+            }
             
             addUserBtn.addEventListener('click', () => {
                 editingRow = null;
+                resetBusinessHours();
                 document.querySelector('.task-modal h2').innerText = "Add New User";
                 document.getElementById('saveNewUserBtn').innerText = "Add User";
                 document.querySelectorAll('.task-modal .input-box').forEach(input => {
@@ -479,13 +588,21 @@
             // Insert data into active table
             saveNewUserBtn.addEventListener('click', async () => {
                 const role = roleSelect.value;
+                const businessHours = role === 'industry' ? collectBusinessHours() : null;
+                if (businessHours && businessHours.error) {
+                    alert(businessHours.error);
+                    return;
+                }
+
                 const name = document.getElementById('newUserName').value;
                 const email = document.getElementById('newUserEmail').value;
                 const compSchool = document.getElementById('newUserCompSchool').value;
                 const deptProg = document.getElementById('newUserDeptProg').value;
                 const status = document.getElementById('newUserStatus').value;
                 const partnerAddress = document.getElementById('newPartnerAddress').value || 'Not specified';
-                const partnerHours = document.getElementById('newPartnerHours').value || '9:00 AM - 6:00 PM';
+                const partnerHours = businessHours && businessHours.formatted
+                    ? businessHours.formatted
+                    : 'Not specified';
                 const logoInput = document.getElementById('newPartnerLogoFile');
                 let partnerLogoHTML = 'LOGO';
 
@@ -556,12 +673,13 @@
                                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                             <div><b>Company Address:</b> ${partnerAddress}</div>
                                             <div><b>Company Email:</b> ${email}</div>
-                                            <div><b>Business Hours:</b> ${partnerHours}</div>
+                                            <div style="white-space: pre-wrap;"><b>Business Hours:</b> <span class="partner-hours-value"></span></div>
                                             <div><b>Status:</b> <span class="partner-status-text">${statusHTML}</span></div>
                                         </div>
                                     </div>
                                 </div>
                             </td>`;
+                        detailsTr.querySelector('.partner-hours-value').textContent = partnerHours;
                         targetTbody.appendChild(detailsTr);
                         setupExpandableRows(); // Reattach listener
                     } else if (role === 'student') {
@@ -579,7 +697,7 @@
                 document.getElementById('newUserCompSchool').value = '';
                 document.getElementById('newUserDeptProg').value = '';
                 document.getElementById('newPartnerAddress').value = '';
-                document.getElementById('newPartnerHours').value = '';
+                resetBusinessHours();
                 if (document.getElementById('newPartnerLogoFile')) document.getElementById('newPartnerLogoFile').value = '';
                 addUserModal.classList.remove('active');
                 
@@ -648,7 +766,7 @@
                         }
                         
                         document.getElementById('newPartnerAddress').value = '';
-                        document.getElementById('newPartnerHours').value = '';
+                        resetBusinessHours();
                     } else {
                         const roleVal = tabId === 'tab-exec' ? 'exec' : (tabId === 'tab-prog' ? 'prog' : 'student');
                         document.getElementById('newUserRole').value = roleVal;

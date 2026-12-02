@@ -1,5 +1,6 @@
 <?php
-require '../../utilities/database/database.php';
+require __DIR__ . '/../../utilities/database/database.php';
+require_once __DIR__ . '/../../utilities/mapping_governance.php';
 
 header('Content-Type: application/json; charset=utf-8');
 $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -31,69 +32,71 @@ function roleMap($role)
     return isset($roles[$role]) ? $roles[$role] : null;
 }
 
-function ensureSchool(PDO $db, $name)
+function generateSchooluserGivenId($role)
 {
-    $name = trim((string)$name);
-    if ($name === '') {
-        return null;
-    }
-
-    $stmt = $db->prepare('SELECT school_id FROM schools WHERE LOWER(school_name) = LOWER(?) LIMIT 1');
-    $stmt->execute([$name]);
-    $id = $stmt->fetchColumn();
-    if ($id !== false) {
-        return (int)$id;
-    }
-
-    $stmt = $db->prepare('INSERT INTO schools (school_name) VALUES (?)');
-    $stmt->execute([$name]);
-    return (int)$db->lastInsertId();
+    $prefix = $role === 'intern' ? 'STU-' : 'IO-';
+    return $prefix . strtoupper(bin2hex(random_bytes(8)));
 }
 
-function ensureProgram(PDO $db, $name, $schoolId)
+function ensureCompany(PDO $db, $name, $address, $status, $businessHours, $logoPath, $selectedCompanyId = null)
 {
+    if ($selectedCompanyId !== null) {
+        $stmt = $db->prepare('SELECT company_id FROM companies WHERE company_id = ? LIMIT 1 FOR UPDATE');
+        $stmt->execute([$selectedCompanyId]);
+        $id = $stmt->fetchColumn();
+        if ($id === false) {
+            return null;
+        }
+
+        $stmt = $db->prepare("
+            UPDATE companies
+            SET company_address = COALESCE(NULLIF(TRIM(company_address), ''), NULLIF(?, '')),
+                company_business_hours = COALESCE(NULLIF(TRIM(company_business_hours), ''), NULLIF(?, '')),
+                company_logo_path = COALESCE(NULLIF(TRIM(company_logo_path), ''), NULLIF(?, ''))
+            WHERE company_id = ?
+        ");
+        $stmt->execute([$address, $businessHours, $logoPath, $id]);
+        return (int)$id;
+    }
+
     $name = trim((string)$name);
     if ($name === '') {
         return null;
     }
 
-    if ($schoolId === null) {
-        $stmt = $db->prepare('SELECT program_id FROM programs WHERE LOWER(program_name) = LOWER(?) AND school_id IS NULL LIMIT 1');
-        $stmt->execute([$name]);
-    } else {
-        $stmt = $db->prepare('SELECT program_id FROM programs WHERE LOWER(program_name) = LOWER(?) AND school_id = ? LIMIT 1');
-        $stmt->execute([$name, $schoolId]);
+    $stmt = $db->prepare("
+        SELECT company_id
+        FROM companies
+        WHERE LOWER(TRIM(company_name)) = LOWER(TRIM(?))
+          AND COALESCE(NULLIF(TRIM(company_address), ''), '') = COALESCE(NULLIF(TRIM(?), ''), '')
+          AND COALESCE(NULLIF(TRIM(company_business_hours), ''), '') = COALESCE(NULLIF(TRIM(?), ''), '')
+          AND COALESCE(NULLIF(TRIM(company_logo_path), ''), '') = COALESCE(NULLIF(TRIM(?), ''), '')
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $stmt->execute([$name, $address, $businessHours, $logoPath]);
+    $existingCompanyId = $stmt->fetchColumn();
+    if ($existingCompanyId !== false) {
+        $stmt = $db->prepare("
+            UPDATE companies
+            SET company_logo_path = COALESCE(NULLIF(TRIM(company_logo_path), ''), NULLIF(?, ''))
+            WHERE company_id = ?
+        ");
+        $stmt->execute([$logoPath, $existingCompanyId]);
+        return (int)$existingCompanyId;
     }
 
-    $id = $stmt->fetchColumn();
-    if ($id !== false) {
-        return (int)$id;
-    }
-
-    $stmt = $db->prepare('INSERT INTO programs (program_name, school_id) VALUES (?, ?)');
-    $stmt->execute([$name, $schoolId]);
-    return (int)$db->lastInsertId();
-}
-
-function ensureCompany(PDO $db, $name, $address, $status)
-{
-    $name = trim((string)$name);
-    if ($name === '') {
-        return null;
-    }
-
-    $stmt = $db->prepare('SELECT company_id FROM companies WHERE LOWER(company_name) = LOWER(?) LIMIT 1');
-    $stmt->execute([$name]);
-    $id = $stmt->fetchColumn();
-
-    if ($id !== false) {
-        $stmt = $db->prepare('UPDATE companies SET company_address = COALESCE(?, company_address), partnership_status = COALESCE(?, partnership_status) WHERE company_id = ?');
-        $stmt->execute([$address !== '' ? $address : null, $status !== '' ? $status : null, $id]);
-        return (int)$id;
-    }
-
-    $stmt = $db->prepare('INSERT INTO companies (company_name, company_address, partnership_status) VALUES (?, ?, ?)');
-    $stmt->execute([$name, $address !== '' ? $address : null, $status !== '' ? $status : null]);
+    $stmt = $db->prepare('
+        INSERT INTO companies (company_name, company_address, company_business_hours, company_logo_path, partnership_status)
+        VALUES (?, ?, ?, ?, ?)
+    ');
+    $stmt->execute([
+        $name,
+        $address !== '' ? $address : null,
+        $businessHours !== '' ? $businessHours : null,
+        $logoPath !== '' ? $logoPath : null,
+        $status !== '' ? $status : null,
+    ]);
     return (int)$db->lastInsertId();
 }
 
@@ -157,22 +160,36 @@ function uploadedLogoPath()
     return 'uploads/companylogos/' . $filename;
 }
 
-function saveRoleAssociation(PDO $db, $role, $userId, $schooluserId, array $input, $existingIoId = null)
+function saveRoleAssociation(PDO $db, $role, $userId, $schooluserId, array $input, $existingIoId = null, $logoPath = null)
 {
     $companyName = trim($input['company_name']);
-    $schoolName = trim($input['school_name']);
     $detail = trim($input['role_detail']);
     $companyStatus = trim($input['company_status']);
 
     if ($role === 'intern') {
         $stmt = $db->prepare('SELECT intern_id FROM interns WHERE schooluser_id = ? LIMIT 1');
         $stmt->execute([$schooluserId]);
-        if ($stmt->fetchColumn() === false) {
-            $stmt = $db->prepare('INSERT INTO interns (schooluser_id) VALUES (?)');
-            $stmt->execute([$schooluserId]);
+        $internId = $stmt->fetchColumn();
+        if ($internId === false) {
+            $stmt = $db->prepare('INSERT INTO interns (schooluser_id, program_id) VALUES (?, ?)');
+            $stmt->execute([$schooluserId, $input['program_id']]);
+        } else {
+            $stmt = $db->prepare('UPDATE interns SET program_id = ? WHERE intern_id = ?');
+            $stmt->execute([$input['program_id'], $internId]);
         }
     } elseif ($role === 'supervisor') {
-        $companyId = ensureCompany($db, $companyName, trim($input['business_address']), $companyStatus);
+        $companyId = ensureCompany(
+            $db,
+            $companyName,
+            trim($input['business_address']),
+            $companyStatus,
+            $input['business_hours'],
+            $logoPath,
+            $input['company_id'] > 0 ? $input['company_id'] : null
+        );
+        if ($companyId === null) {
+            throw new DomainException('The selected company is no longer available.');
+        }
         $departmentId = ensureDepartment($db, $detail, $companyId);
         $stmt = $db->prepare('SELECT supervisor_id FROM supervisors WHERE user_id = ? LIMIT 1');
         $stmt->execute([$userId]);
@@ -185,29 +202,26 @@ function saveRoleAssociation(PDO $db, $role, $userId, $schooluserId, array $inpu
             $stmt->execute([$departmentId, $supervisorId]);
         }
     } elseif ($role === 'executive') {
-        $schoolId = ensureSchool($db, $schoolName);
         $stmt = $db->prepare('SELECT exd_id FROM executivedirectors WHERE schooluser_id = ? LIMIT 1');
         $stmt->execute([$schooluserId]);
         $directorId = $stmt->fetchColumn();
         if ($directorId === false) {
             $stmt = $db->prepare('INSERT INTO executivedirectors (schooluser_id, school_id) VALUES (?, ?)');
-            $stmt->execute([$schooluserId, $schoolId]);
+            $stmt->execute([$schooluserId, $input['school_id']]);
         } else {
             $stmt = $db->prepare('UPDATE executivedirectors SET school_id = ? WHERE exd_id = ?');
-            $stmt->execute([$schoolId, $directorId]);
+            $stmt->execute([$input['school_id'], $directorId]);
         }
     } elseif ($role === 'program') {
-        $schoolId = ensureSchool($db, $schoolName);
-        $programId = ensureProgram($db, $detail, $schoolId);
         $stmt = $db->prepare('SELECT pd_id FROM programdirectors WHERE schooluser_id = ? LIMIT 1');
         $stmt->execute([$schooluserId]);
         $directorId = $stmt->fetchColumn();
         if ($directorId === false) {
             $stmt = $db->prepare('INSERT INTO programdirectors (schooluser_id, program_id) VALUES (?, ?)');
-            $stmt->execute([$schooluserId, $programId]);
+            $stmt->execute([$schooluserId, $input['program_id']]);
         } else {
             $stmt = $db->prepare('UPDATE programdirectors SET program_id = ? WHERE pd_id = ?');
-            $stmt->execute([$programId, $directorId]);
+            $stmt->execute([$input['program_id'], $directorId]);
         }
     } elseif ($role === 'officer') {
         if ($existingIoId === null) {
@@ -251,6 +265,53 @@ function saveDetails(PDO $db, $userId, $roleDetail, $companyName, $schoolName, $
     ]);
 }
 
+function normalizeBusinessHours($value, $unknown = false)
+{
+    $value = trim((string)$value);
+    if ($value === '' || $value[0] !== '{') {
+        return false;
+    }
+
+    $schedule = json_decode($value, true);
+    if (!is_array($schedule) || json_last_error() !== JSON_ERROR_NONE) {
+        return false;
+    }
+    if ($unknown) {
+        return count($schedule) === 0 ? 'Schedule unknown' : false;
+    }
+
+    $days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    $formattedDays = [];
+    foreach ($schedule as $day => $times) {
+        if (!in_array($day, $days, true) || !is_array($times)
+            || !isset($times['start'], $times['end'])
+            || !is_string($times['start']) || !is_string($times['end'])
+            || !preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/', $times['start'])
+            || !preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/', $times['end'])
+            || $times['start'] === $times['end']) {
+            return false;
+        }
+    }
+
+    foreach ($days as $day) {
+        if (!isset($schedule[$day])) {
+            continue;
+        }
+        $formattedTimes = [];
+        foreach ([$schedule[$day]['start'], $schedule[$day]['end']] as $time) {
+            $date = DateTime::createFromFormat('!H:i', $time);
+            if (!$date) {
+                return false;
+            }
+            $formattedTimes[] = $date->format('g:i A');
+        }
+        $formattedDays[] = $day . ': ' . $formattedTimes[0] . '-' . $formattedTimes[1];
+    }
+
+    $formattedSchedule = implode('; ', $formattedDays);
+    return strlen($formattedSchedule) <= 255 ? $formattedSchedule : false;
+}
+
 function readInput()
 {
     $name = trim($_POST['name'] ?? '');
@@ -259,7 +320,12 @@ function readInput()
     $role = roleMap($roleKey);
     $email = trim($_POST['email'] ?? '');
     $companyName = trim($_POST['company_name'] ?? '');
-    $schoolName = trim($_POST['school_name'] ?? '');
+    $companyIdInput = trim((string)($_POST['company_id'] ?? ''));
+    $businessHours = $role === 'supervisor' ? ($_POST['business_hours'] ?? '{}') : '';
+    $businessHoursUnknownInput = $_POST['business_hours_unknown'] ?? '0';
+    $businessHoursUnknown = $businessHoursUnknownInput === '1';
+    $schoolId = (int)($_POST['school_id'] ?? 0);
+    $programId = (int)($_POST['program_id'] ?? 0);
     $roleDetail = trim($_POST['role_detail'] ?? '');
     $status = trim($_POST['status'] ?? '');
     $partnerStatus = trim($_POST['company_status'] ?? '');
@@ -269,6 +335,14 @@ function readInput()
 
     if ($role === null) {
         respond(['error' => 'Please select a valid user role.'], 400);
+    }
+    if ($role === 'supervisor' && $companyIdInput !== ''
+        && (!ctype_digit($companyIdInput) || (int)$companyIdInput <= 0)) {
+        respond(['error' => 'Select a valid existing company.'], 400);
+    }
+    $companyId = $role === 'supervisor' && $companyIdInput !== '' ? (int)$companyIdInput : 0;
+    if ($role === 'supervisor' && $companyId === 0 && $companyName === '') {
+        respond(['error' => 'Select an existing company or enter a new company name.'], 400);
     }
     if ($name === '' || $email === '') {
         respond(['error' => 'Name and email are required.'], 400);
@@ -282,6 +356,23 @@ function readInput()
     if ($role === 'supervisor' && $partnerStatus !== '' && !in_array($partnerStatus, ['New Partner', 'Active Partner', 'Inactive Partner'], true)) {
         respond(['error' => 'Select a valid partner status.'], 400);
     }
+    if ($role === 'supervisor') {
+        if (!in_array($businessHoursUnknownInput, ['0', '1'], true)) {
+            respond(['error' => 'The schedule-unknown selection is invalid.'], 400);
+        }
+        $businessHours = normalizeBusinessHours($businessHours, $businessHoursUnknown);
+        if ($businessHours === false) {
+            respond([
+                'error' => 'Choose an opening and closing time for each open day. Opening and closing times must differ.',
+            ], 400);
+        }
+    }
+    if ($role === 'executive' && $schoolId <= 0) {
+        respond(['error' => 'Select a school for the executive director.'], 400);
+    }
+    if (in_array($role, ['intern', 'program'], true) && ($schoolId <= 0 || $programId <= 0)) {
+        respond(['error' => 'Select a school and program.'], 400);
+    }
 
     return [
         'role_key' => $roleKey,
@@ -290,13 +381,72 @@ function readInput()
         'last_name' => isset($nameParts[1]) ? $nameParts[1] : '',
         'email' => $email,
         'company_name' => $companyName,
-        'school_name' => $schoolName,
+        'company_id' => $companyId,
+        'school_name' => '',
+        'school_id' => $schoolId,
+        'program_id' => $programId,
         'role_detail' => $roleDetail,
         'status' => $status,
         'company_status' => $partnerStatus,
         'business_address' => trim($_POST['business_address'] ?? ''),
-        'business_hours' => trim($_POST['business_hours'] ?? ''),
+        'business_hours' => $businessHours,
     ];
+}
+
+if (($_GET['action'] ?? '') === 'lookups' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    try {
+        $schools = $conn->query('SELECT school_id, school_name FROM schools ORDER BY school_name')->fetchAll(PDO::FETCH_ASSOC);
+        $programs = $conn->query('SELECT program_id, program_name, school_id FROM programs ORDER BY program_name')->fetchAll(PDO::FETCH_ASSOC);
+        $companies = $conn->query("
+            SELECT company.company_id, company.company_name, company.company_address, company.company_business_hours, company.company_logo_path
+            FROM companies company
+            WHERE company.company_name IS NOT NULL
+              AND TRIM(company.company_name) <> ''
+              AND EXISTS (
+                  SELECT 1
+                  FROM departments department
+                  JOIN supervisors supervisor ON supervisor.department_id = department.department_id
+                  JOIN users partner ON partner.user_id = supervisor.user_id
+                  LEFT JOIN io_user_details details ON details.user_id = partner.user_id
+                  WHERE department.company_id = company.company_id
+                    AND partner.user_role = 'supervisor'
+                    AND COALESCE(partner.user_is_archived, 0) = 0
+                    AND LOWER(COALESCE(NULLIF(TRIM(details.company_status), ''), NULLIF(TRIM(company.partnership_status), ''), ''))
+                        <> 'inactive partner'
+              )
+            ORDER BY company.company_name, company.company_id
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        $industryPartners = $conn->query("
+            SELECT
+                supervisor.supervisor_id,
+                partner.user_id,
+                partner.user_first_name,
+                partner.user_last_name,
+                partner.user_email,
+                department.department_name,
+                company.company_name,
+                COALESCE(NULLIF(TRIM(details.company_status), ''), NULLIF(TRIM(company.partnership_status), '')) AS company_status
+            FROM supervisors supervisor
+            JOIN users partner ON partner.user_id = supervisor.user_id
+            JOIN departments department ON department.department_id = supervisor.department_id
+            JOIN companies company ON company.company_id = department.company_id
+            LEFT JOIN io_user_details details ON details.user_id = partner.user_id
+            WHERE partner.user_role = 'supervisor'
+              AND COALESCE(partner.user_is_archived, 0) = 0
+              AND LOWER(COALESCE(NULLIF(TRIM(details.company_status), ''), NULLIF(TRIM(company.partnership_status), ''), ''))
+                    <> 'inactive partner'
+            ORDER BY partner.user_last_name, partner.user_first_name, company.company_name
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        respond([
+            'schools' => $schools,
+            'programs' => $programs,
+            'companies' => $companies,
+            'industry_partners' => $industryPartners,
+        ]);
+    } catch (Throwable $e) {
+        error_log('[IO users] ' . $e->getMessage());
+        respond(['error' => 'Could not load assignment options.'], 500);
+    }
 }
 
 if (($_GET['action'] ?? '') === 'list' && $_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -314,19 +464,67 @@ if (($_GET['action'] ?? '') === 'list' && $_SERVER['REQUEST_METHOD'] === 'GET') 
                 d.school_name,
                 d.directory_status,
                 d.company_status,
-                d.business_address,
-                d.business_hours,
-                d.logo_path,
+                CASE
+                    WHEN u.user_role = 'supervisor' THEN (
+                        SELECT company.company_address
+                        FROM supervisors supervisor
+                        JOIN departments department ON department.department_id = supervisor.department_id
+                        JOIN companies company ON company.company_id = department.company_id
+                        WHERE supervisor.user_id = u.user_id
+                        LIMIT 1
+                    )
+                    ELSE d.business_address
+                END AS business_address,
+                CASE
+                    WHEN u.user_role = 'supervisor' THEN (
+                        SELECT company.company_business_hours
+                        FROM supervisors supervisor
+                        JOIN departments department ON department.department_id = supervisor.department_id
+                        JOIN companies company ON company.company_id = department.company_id
+                        WHERE supervisor.user_id = u.user_id
+                        LIMIT 1
+                    )
+                    ELSE d.business_hours
+                END AS business_hours,
+                CASE
+                    WHEN u.user_role = 'supervisor' THEN (
+                        SELECT company.company_logo_path
+                        FROM supervisors supervisor
+                        JOIN departments department ON department.department_id = supervisor.department_id
+                        JOIN companies company ON company.company_id = department.company_id
+                        WHERE supervisor.user_id = u.user_id
+                        LIMIT 1
+                    )
+                    ELSE d.logo_path
+                END AS logo_path,
                 d.io_id,
-                COALESCE(d.company_name, (
+                CASE
+                    WHEN current_internship.internship_id IS NULL
+                      OR current_internship.supervisor_id IS NULL
+                      OR current_internship.internship_date_ended < CURRENT_DATE
+                    THEN 1
+                    ELSE 0
+                END AS can_assign_placement,
+                CASE
+                    WHEN u.user_role = 'intern' THEN placement_company.company_name
+                    ELSE COALESCE(d.company_name, (
                     SELECT c.company_name
                     FROM supervisors s
                     JOIN departments dept ON dept.department_id = s.department_id
                     JOIN companies c ON c.company_id = dept.company_id
                     WHERE s.user_id = u.user_id
                     LIMIT 1
-                )) AS linked_company,
-                COALESCE(d.role_detail, (
+                    ))
+                END AS linked_company,
+                (
+                    SELECT company.company_id
+                    FROM supervisors supervisor
+                    JOIN departments department ON department.department_id = supervisor.department_id
+                    JOIN companies company ON company.company_id = department.company_id
+                    WHERE supervisor.user_id = u.user_id
+                    LIMIT 1
+                ) AS linked_company_id,
+                COALESCE((
                     SELECT p.program_name
                     FROM interns i
                     JOIN schoolusers si ON si.schooluser_id = i.schooluser_id
@@ -334,18 +532,33 @@ if (($_GET['action'] ?? '') === 'list' && $_SERVER['REQUEST_METHOD'] === 'GET') 
                     WHERE si.user_id = u.user_id
                     LIMIT 1
                 ), (
+                    SELECT p.program_name
+                    FROM programdirectors pd
+                    JOIN schoolusers sp ON sp.schooluser_id = pd.schooluser_id
+                    JOIN programs p ON p.program_id = pd.program_id
+                    WHERE sp.user_id = u.user_id
+                    LIMIT 1
+                ), d.role_detail, (
                     SELECT dept.department_name
                     FROM supervisors s
                     JOIN departments dept ON dept.department_id = s.department_id
                     WHERE s.user_id = u.user_id
                     LIMIT 1
                 )) AS linked_detail,
-                COALESCE(d.school_name, (
+                COALESCE((
                     SELECT sc.school_name
                     FROM executivedirectors ex
                     JOIN schoolusers se ON se.schooluser_id = ex.schooluser_id
                     JOIN schools sc ON sc.school_id = ex.school_id
                     WHERE se.user_id = u.user_id
+                    LIMIT 1
+                ), (
+                    SELECT sc.school_name
+                    FROM interns i
+                    JOIN schoolusers si ON si.schooluser_id = i.schooluser_id
+                    JOIN programs p ON p.program_id = i.program_id
+                    JOIN schools sc ON sc.school_id = p.school_id
+                    WHERE si.user_id = u.user_id
                     LIMIT 1
                 ), (
                     SELECT sc.school_name
@@ -355,7 +568,41 @@ if (($_GET['action'] ?? '') === 'list' && $_SERVER['REQUEST_METHOD'] === 'GET') 
                     JOIN schools sc ON sc.school_id = p.school_id
                     WHERE sp.user_id = u.user_id
                     LIMIT 1
-                )) AS linked_school,
+                ), d.school_name) AS linked_school,
+                COALESCE((
+                    SELECT ex.school_id
+                    FROM executivedirectors ex
+                    JOIN schoolusers se ON se.schooluser_id = ex.schooluser_id
+                    WHERE se.user_id = u.user_id
+                    LIMIT 1
+                ), (
+                    SELECT p.school_id
+                    FROM interns i
+                    JOIN schoolusers si ON si.schooluser_id = i.schooluser_id
+                    JOIN programs p ON p.program_id = i.program_id
+                    WHERE si.user_id = u.user_id
+                    LIMIT 1
+                ), (
+                    SELECT p.school_id
+                    FROM programdirectors pd
+                    JOIN schoolusers sp ON sp.schooluser_id = pd.schooluser_id
+                    JOIN programs p ON p.program_id = pd.program_id
+                    WHERE sp.user_id = u.user_id
+                    LIMIT 1
+                )) AS linked_school_id,
+                COALESCE((
+                    SELECT i.program_id
+                    FROM interns i
+                    JOIN schoolusers si ON si.schooluser_id = i.schooluser_id
+                    WHERE si.user_id = u.user_id
+                    LIMIT 1
+                ), (
+                    SELECT pd.program_id
+                    FROM programdirectors pd
+                    JOIN schoolusers sp ON sp.schooluser_id = pd.schooluser_id
+                    WHERE sp.user_id = u.user_id
+                    LIMIT 1
+                )) AS linked_program_id,
                 COALESCE(d.directory_status, (
                     SELECT st.status_text
                     FROM interns i
@@ -377,6 +624,19 @@ if (($_GET['action'] ?? '') === 'list' && $_SERVER['REQUEST_METHOD'] === 'GET') 
             FROM users u
             LEFT JOIN schoolusers su ON su.user_id = u.user_id
             LEFT JOIN io_user_details d ON d.user_id = u.user_id
+            LEFT JOIN interns directory_intern ON directory_intern.schooluser_id = su.schooluser_id
+            LEFT JOIN internships current_internship ON current_internship.internship_id = (
+                SELECT ip2.internship_id
+                FROM internships ip2
+                WHERE ip2.intern_id = directory_intern.intern_id
+                ORDER BY COALESCE(ip2.internship_year, 0) DESC,
+                         ip2.internship_date_started DESC,
+                         ip2.internship_id DESC
+                LIMIT 1
+            )
+            LEFT JOIN supervisors placement_supervisor ON placement_supervisor.supervisor_id = current_internship.supervisor_id
+            LEFT JOIN departments placement_department ON placement_department.department_id = placement_supervisor.department_id
+            LEFT JOIN companies placement_company ON placement_company.company_id = placement_department.company_id
             WHERE COALESCE(u.user_is_archived, 0) = 0
               AND u.user_role IN ('intern', 'supervisor', 'executive', 'program', 'officer')
             ORDER BY u.user_last_name, u.user_first_name
@@ -403,13 +663,18 @@ if (($_GET['action'] ?? '') === 'list' && $_SERVER['REQUEST_METHOD'] === 'GET') 
                 'role' => $row['user_role'],
                 'role_key' => $roleKeys[$row['user_role']],
                 'company_name' => $row['linked_company'] ?? '',
+                'company_id' => $row['linked_company_id'] === null ? null : (int)$row['linked_company_id'],
+                'profile_company_name' => $row['company_name'] ?? '',
                 'school_name' => $row['linked_school'] ?? '',
                 'role_detail' => $row['linked_detail'] ?? '',
+                'school_id' => $row['linked_school_id'] === null ? null : (int)$row['linked_school_id'],
+                'program_id' => $row['linked_program_id'] === null ? null : (int)$row['linked_program_id'],
                 'status' => $row['linked_status'] ?? '',
                 'company_status' => $row['linked_company_status'] ?? '',
                 'business_address' => $row['business_address'] ?? '',
                 'business_hours' => $row['business_hours'] ?? '',
                 'logo_path' => $row['logo_path'] ?? '',
+                'can_assign_placement' => (int)$row['can_assign_placement'] === 1,
                 'intern_count' => $row['role_detail'] !== null
                     ? (string)$row['role_detail']
                     : ($row['io_id'] === null ? '' : (string)$conn->query(
@@ -429,6 +694,187 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $action = $_POST['action'] ?? '';
+if ($action === 'assign_placement') {
+    $csrfToken = $_SESSION['csrf'] ?? '';
+    $submittedCsrfToken = $_POST['csrf_token'] ?? '';
+    if (!is_string($csrfToken) || $csrfToken === ''
+        || !is_string($submittedCsrfToken)
+        || !hash_equals($csrfToken, $submittedCsrfToken)) {
+        respond(['error' => 'Your session verification expired. Refresh the page and try again.'], 403);
+    }
+
+    $internUserId = (int)($_POST['intern_user_id'] ?? 0);
+    $supervisorId = (int)($_POST['supervisor_id'] ?? 0);
+    $startDate = trim((string)($_POST['start_date'] ?? ''));
+    $jobRole = trim((string)($_POST['job_role'] ?? ''));
+    $officerUserId = (int)($_SESSION['user_id'] ?? 0);
+
+    if ($internUserId <= 0 || $supervisorId <= 0) {
+        respond(['error' => 'Choose a student intern and an industry partner.'], 400);
+    }
+    if ($startDate !== '') {
+        $parsedStartDate = DateTime::createFromFormat('!Y-m-d', $startDate);
+        if (!$parsedStartDate || $parsedStartDate->format('Y-m-d') !== $startDate) {
+            respond(['error' => 'Enter a valid placement start date.'], 400);
+        }
+    }
+    if (strlen($jobRole) > 255) {
+        respond(['error' => 'The job role must be 255 characters or fewer.'], 400);
+    }
+
+    try {
+        $conn->beginTransaction();
+
+        $officerStmt = $conn->prepare('
+            SELECT io_id
+            FROM io_user_details
+            WHERE user_id = ? AND io_id IS NOT NULL
+            LIMIT 1
+            FOR UPDATE
+        ');
+        $officerStmt->execute([$officerUserId]);
+        $ioId = $officerStmt->fetchColumn();
+        if ($ioId === false) {
+            $conn->rollBack();
+            respond(['error' => 'Your officer account is not linked to an internship officer record.'], 409);
+        }
+
+        $internStmt = $conn->prepare("
+            SELECT intern.intern_id, intern.program_id
+            FROM users student
+            JOIN schoolusers schooluser ON schooluser.user_id = student.user_id
+            JOIN interns intern ON intern.schooluser_id = schooluser.schooluser_id
+            WHERE student.user_id = ?
+              AND student.user_role = 'intern'
+              AND COALESCE(student.user_is_archived, 0) = 0
+            LIMIT 1
+            FOR UPDATE
+        ");
+        $internStmt->execute([$internUserId]);
+        $intern = $internStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$intern) {
+            $conn->rollBack();
+            respond(['error' => 'The selected student intern is no longer active.'], 404);
+        }
+        $internId = (int)$intern['intern_id'];
+
+        $partnerStmt = $conn->prepare("
+            SELECT supervisor.supervisor_id
+            FROM supervisors supervisor
+            JOIN users partner ON partner.user_id = supervisor.user_id
+            JOIN departments department ON department.department_id = supervisor.department_id
+            JOIN companies company ON company.company_id = department.company_id
+            LEFT JOIN io_user_details details ON details.user_id = partner.user_id
+            WHERE supervisor.supervisor_id = ?
+              AND partner.user_role = 'supervisor'
+              AND COALESCE(partner.user_is_archived, 0) = 0
+              AND LOWER(COALESCE(NULLIF(TRIM(details.company_status), ''), NULLIF(TRIM(company.partnership_status), ''), ''))
+                    <> 'inactive partner'
+            LIMIT 1
+            FOR UPDATE
+        ");
+        $partnerStmt->execute([$supervisorId]);
+        if ($partnerStmt->fetchColumn() === false) {
+            $conn->rollBack();
+            respond(['error' => 'The selected industry partner is no longer available.'], 404);
+        }
+
+        $latestStmt = $conn->prepare('
+            SELECT
+                internship_id,
+                supervisor_id,
+                (internship_date_ended IS NULL OR internship_date_ended >= CURRENT_DATE) AS is_current
+            FROM internships
+            WHERE intern_id = ?
+            ORDER BY COALESCE(internship_year, 0) DESC,
+                     internship_date_started DESC,
+                     internship_id DESC
+            LIMIT 1
+            FOR UPDATE
+        ');
+        $latestStmt->execute([$internId]);
+        $latestInternship = $latestStmt->fetch(PDO::FETCH_ASSOC);
+        $hasCurrentInternship = $latestInternship && (bool)$latestInternship['is_current'];
+
+        if ($hasCurrentInternship && $latestInternship['supervisor_id'] !== null) {
+            $conn->rollBack();
+            respond(['error' => 'This intern already has an industry partner assigned.'], 409);
+        }
+
+        if ($hasCurrentInternship) {
+            $assignStmt = $conn->prepare('
+                UPDATE internships
+                SET supervisor_id = ?,
+                    io_id = ?,
+                    internship_year = COALESCE(internship_year, YEAR(CURRENT_DATE)),
+                    internship_date_started = COALESCE(?, internship_date_started),
+                    internship_job_role = COALESCE(?, internship_job_role)
+                WHERE internship_id = ?
+            ');
+            $assignStmt->execute([
+                $supervisorId,
+                (int)$ioId,
+                $startDate !== '' ? $startDate : null,
+                $jobRole !== '' ? $jobRole : null,
+                (int)$latestInternship['internship_id'],
+            ]);
+            $assignedInternshipId = (int)$latestInternship['internship_id'];
+        } else {
+            $assignStmt = $conn->prepare('
+                INSERT INTO internships (
+                    intern_id,
+                    supervisor_id,
+                    io_id,
+                    internship_year,
+                    internship_date_started,
+                    internship_job_role
+                ) VALUES (?, ?, ?, YEAR(CURRENT_DATE), ?, ?)
+            ');
+            $assignStmt->execute([
+                (int)$internId,
+                $supervisorId,
+                (int)$ioId,
+                $startDate !== '' ? $startDate : null,
+                $jobRole !== '' ? $jobRole : null,
+            ]);
+            $assignedInternshipId = (int)$conn->lastInsertId();
+        }
+
+        $currentMappingVersion = mappingGovernanceCurrentVersion($conn, (int)$intern['program_id'], 'student', true);
+        if ($currentMappingVersion) {
+            $mappingAssignmentStmt = $conn->prepare("
+                SELECT 1
+                FROM internshipmappingversions
+                WHERE internship_id = ?
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $mappingAssignmentStmt->execute([$assignedInternshipId]);
+            if ($mappingAssignmentStmt->fetchColumn() === false) {
+                $insertMappingAssignment = $conn->prepare("
+                    INSERT INTO internshipmappingversions
+                        (internship_id, so_id, assigned_by_user_id, assigned_at)
+                    VALUES (?, ?, ?, NOW())
+                ");
+                $insertMappingAssignment->execute([
+                    $assignedInternshipId,
+                    $currentMappingVersion['id'],
+                    $officerUserId,
+                ]);
+            }
+        }
+
+        $conn->commit();
+        respond(['success' => true, 'message' => 'Industry partner placement recorded.']);
+    } catch (Throwable $e) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        error_log('[IO placement] ' . $e->getMessage());
+        respond(['error' => 'Could not record this placement.'], 500);
+    }
+}
+
 if ($action === 'archive') {
     $userId = (int)($_POST['user_id'] ?? 0);
     if ($userId <= 0) {
@@ -458,6 +904,43 @@ if (!in_array($action, ['create', 'update'], true)) {
 }
 
 $input = readInput();
+try {
+    if ($input['role'] === 'supervisor' && $input['company_id'] > 0) {
+        $stmt = $conn->prepare('SELECT company_name FROM companies WHERE company_id = ? LIMIT 1');
+        $stmt->execute([$input['company_id']]);
+        $companyName = $stmt->fetchColumn();
+        if ($companyName === false) {
+            respond(['error' => 'Select an existing company that is still available.'], 400);
+        }
+        $input['company_name'] = $companyName;
+    } elseif ($input['role'] === 'executive') {
+        $stmt = $conn->prepare('SELECT school_name FROM schools WHERE school_id = ?');
+        $stmt->execute([$input['school_id']]);
+        $schoolName = $stmt->fetchColumn();
+        if ($schoolName === false) {
+            respond(['error' => 'Select an existing school.'], 400);
+        }
+        $input['school_name'] = $schoolName;
+    } elseif (in_array($input['role'], ['intern', 'program'], true)) {
+        $stmt = $conn->prepare('
+            SELECT p.program_name, s.school_name
+            FROM programs p
+            JOIN schools s ON s.school_id = p.school_id
+            WHERE p.program_id = ? AND p.school_id = ?
+            LIMIT 1
+        ');
+        $stmt->execute([$input['program_id'], $input['school_id']]);
+        $assignment = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$assignment) {
+            respond(['error' => 'Select a program that belongs to the chosen school.'], 400);
+        }
+        $input['school_name'] = $assignment['school_name'];
+        $input['role_detail'] = $assignment['program_name'];
+    }
+} catch (Throwable $e) {
+    error_log('[IO users] ' . $e->getMessage());
+    respond(['error' => 'Could not validate this school and program assignment.'], 500);
+}
 $userId = (int)($_POST['user_id'] ?? 0);
 if ($action === 'update' && $userId <= 0) {
     respond(['error' => 'Invalid user.'], 400);
@@ -476,7 +959,7 @@ try {
     $ioId = null;
 
     if ($action === 'create') {
-        $givenId = 'IO-' . strtoupper(bin2hex(random_bytes(8)));
+        $givenId = generateSchooluserGivenId($input['role']);
         $stmt = $conn->prepare('INSERT INTO users (user_first_name, user_last_name, user_email, user_role) VALUES (?, ?, ?, ?)');
         $stmt->execute([$input['first_name'], $input['last_name'], $input['email'], $input['role']]);
         $userId = (int)$conn->lastInsertId();
@@ -509,7 +992,7 @@ try {
         $stmt->execute([$userId]);
         $schooluserId = $stmt->fetchColumn();
         if ($schooluserId === false) {
-            $givenId = 'IO-' . strtoupper(bin2hex(random_bytes(8)));
+            $givenId = generateSchooluserGivenId($input['role']);
             $stmt = $conn->prepare('INSERT INTO schoolusers (user_id, schooluser_given_id, schooluser_password) VALUES (?, ?, NULL)');
             $stmt->execute([$userId, $givenId]);
             $schooluserId = $conn->lastInsertId();
@@ -524,7 +1007,25 @@ try {
         }
     }
 
-    $ioId = saveRoleAssociation($conn, $input['role'], $userId, $schooluserId, $input, $ioId);
+    $ioId = saveRoleAssociation($conn, $input['role'], $userId, $schooluserId, $input, $ioId, $logoPath);
+    if ($input['role'] === 'supervisor') {
+        $companyLogoStmt = $conn->prepare("
+            SELECT company.company_logo_path
+            FROM supervisors supervisor
+            JOIN departments department ON department.department_id = supervisor.department_id
+            JOIN companies company ON company.company_id = department.company_id
+            WHERE supervisor.user_id = ?
+            LIMIT 1
+        ");
+        $companyLogoStmt->execute([$userId]);
+        $companyLogoPath = $companyLogoStmt->fetchColumn();
+        if ($newLogoAbsolutePath !== null && $logoPath !== $companyLogoPath && is_file($newLogoAbsolutePath)) {
+            unlink($newLogoAbsolutePath);
+            $newLogoAbsolutePath = null;
+        }
+        $logoPath = $companyLogoPath === false ? null : $companyLogoPath;
+    }
+
     saveDetails(
         $conn,
         $userId,
@@ -549,6 +1050,9 @@ try {
     }
     if ($e instanceof PDOException && $e->getCode() === '23000') {
         respond(['error' => 'That email or account identifier is already in use.'], 409);
+    }
+    if ($e instanceof DomainException) {
+        respond(['error' => $e->getMessage()], 409);
     }
     error_log('[IO users] ' . $e->getMessage());
     respond(['error' => $e instanceof RuntimeException ? $e->getMessage() : 'Could not save this user.'], 500);

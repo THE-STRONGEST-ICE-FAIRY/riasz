@@ -5,17 +5,45 @@ if (!in_array($sessionRole, ['officer', 'internship officer'], true)) {
     header('Location: ../login/login.php');
     exit;
 }
+if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf'], ENT_QUOTES, 'UTF-8') ?>">
     <title>Mapping - RIAS Dashboard</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="adminstyle.css">
+    <style>
+        .io-proposal-panel { margin: 0 20px 16px; padding: 12px 14px; border: 1px solid #dfe5ed; border-radius: 4px; background: #f8fafc; }
+        .io-proposal-panel__summary { cursor: pointer; color: #29429c; font-size: 14px; font-weight: 600; }
+        .io-proposal-panel__content { padding-top: 10px; }
+        .io-proposal-panel__header { display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; }
+        .io-proposal-panel p { margin: 7px 0 0; color: #596575; font-size: 13px; line-height: 1.5; }
+        .io-proposal-refresh { border: 1px solid #c8d1df; border-radius: 5px; padding: 7px 10px; background: #fff; color: #34445c; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .io-proposal-refresh:disabled { cursor: wait; opacity: .6; }
+        .io-proposal-lock { margin-top: 12px !important; padding: 10px 12px; border-left: 3px solid #d4942b; border-radius: 3px; background: #fff7e8; color: #71521e !important; }
+        .io-proposal-list { display: grid; gap: 7px; margin: 12px 0 0; padding: 0; list-style: none; }
+        .io-proposal-item { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 9px 10px; border: 1px solid #e3e8ef; border-radius: 5px; background: #fff; }
+        .io-proposal-state { min-width: 76px; padding: 4px 7px; border: 1px solid #d5dce5; border-radius: 2px; background: #edf1f6; color: #586474; font-size: 10px; font-weight: 700; text-align: center; text-transform: uppercase; }
+        .io-proposal-state--pending { border-color: #e4c675; background: #fff1d2; color: #79550e; }
+        .io-proposal-state--approved { border-color: #a9cfb2; background: #e4f3e8; color: #28643a; }
+        .io-proposal-state--rejected, .io-proposal-state--stale { border-color: #dfb2af; background: #fdebea; color: #9c3430; }
+        .io-proposal-item__detail { color: #475365; font-size: 12px; line-height: 1.5; }
+        .io-proposal-item__review { display: block; margin-top: 3px; color: #6a7482; }
+        .io-mapping-save-status { flex: 1 1 100%; color: #596575; font-size: 13px; line-height: 1.45; }
+        .io-mapping-save-status--success { color: #216e39; }
+        .io-mapping-save-status--error { color: #a4262c; }
+        .io-mapping-save-status--info { color: #294a79; }
+        .panel-footer-actions button:disabled { cursor: not-allowed; opacity: .55; }
+        .add-btn-box:disabled { cursor: not-allowed; opacity: .55; }
+    </style>
 </head>
 <body>
     <header class="top-nav">

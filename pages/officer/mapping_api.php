@@ -1,6 +1,7 @@
 <?php
 session_start();
 require '../../utilities/database/database.php';
+require_once '../../utilities/mapping_governance.php';
 
 header('Content-Type: application/json; charset=utf-8');
 $conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -273,6 +274,80 @@ function mappingOutcomeFile(PDO $db, $ioId, $coId)
     ];
 }
 
+function mappingOfficerProposalHistory(PDO $db, $userId, $programId)
+{
+    $stmt = $db->prepare("
+        SELECT mp.proposal_id, mp.proposal_status, mp.proposal_note, mp.review_note,
+               mp.created_at, base_co.co_version_number AS base_co_version,
+               base_so.so_version_number AS base_so_version,
+               approved_so.so_version_number AS approved_so_version
+        FROM mappingproposals mp
+        JOIN courseoutcomes base_co ON base_co.co_id = mp.base_co_id
+        JOIN studentoutcomes base_so ON base_so.so_id = mp.base_so_id
+        LEFT JOIN studentoutcomes approved_so ON approved_so.so_id = mp.approved_so_id
+        WHERE mp.program_id = ?
+          AND mp.submitted_by_user_id = ?
+          AND mp.submission_role = 'io'
+        ORDER BY mp.created_at DESC, mp.proposal_id DESC
+        LIMIT 20
+    ");
+    $stmt->execute([(int)$programId, (int)$userId]);
+    $proposals = array_map(static function ($row) {
+        return [
+            'proposal_id' => (int)$row['proposal_id'],
+            'status' => (string)$row['proposal_status'],
+            'note' => (string)($row['proposal_note'] ?? ''),
+            'review_note' => (string)($row['review_note'] ?? ''),
+            'created_at' => $row['created_at'],
+            'base_co_version' => (int)$row['base_co_version'],
+            'base_so_version' => (int)$row['base_so_version'],
+            'approved_so_version' => $row['approved_so_version'] === null
+                ? null
+                : (int)$row['approved_so_version'],
+        ];
+    }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+
+    $pendingStmt = $db->prepare("
+        SELECT proposal_id, submission_role, submitted_by_user_id, created_at
+        FROM mappingproposals
+        WHERE program_id = ? AND proposal_status = 'pending'
+        ORDER BY created_at DESC, proposal_id DESC
+        LIMIT 1
+    ");
+    $pendingStmt->execute([(int)$programId]);
+    $pending = $pendingStmt->fetch(PDO::FETCH_ASSOC);
+    $requestedMapping = [];
+    $submittedByCurrentUser = $pending
+        && (int)$pending['submitted_by_user_id'] === (int)$userId;
+    if ($submittedByCurrentUser) {
+        $mappingStmt = $db->prepare("
+            SELECT co_content_id, so_content_id
+            FROM mappingproposalitems
+            WHERE proposal_id = ?
+            ORDER BY co_content_id, so_content_id
+        ");
+        $mappingStmt->execute([(int)$pending['proposal_id']]);
+        foreach ($mappingStmt->fetchAll(PDO::FETCH_ASSOC) as $mapping) {
+            $courseOutcomeId = (int)$mapping['co_content_id'];
+            if (!isset($requestedMapping[$courseOutcomeId])) {
+                $requestedMapping[$courseOutcomeId] = [];
+            }
+            $requestedMapping[$courseOutcomeId][] = (int)$mapping['so_content_id'];
+        }
+    }
+
+    return [
+        'proposals' => $proposals,
+        'pending_proposal' => $pending ? [
+            'proposal_id' => (int)$pending['proposal_id'],
+            'submission_role' => (string)$pending['submission_role'],
+            'created_at' => $pending['created_at'],
+            'submitted_by_current_user' => $submittedByCurrentUser,
+            'requested_mapping' => $submittedByCurrentUser ? $requestedMapping : null,
+        ] : null,
+    ];
+}
+
 function mappingAssessmentFile(PDO $db, $ioId, $assessmentId)
 {
     $stmt = $db->prepare("
@@ -465,30 +540,22 @@ function saveOutcomeFile(PDO $db, $ioId, array $body)
         mappingError('Submitted outcomes are read-only. Create a new file to make changes.', 409);
     }
 
+    $pendingStmt = $db->prepare("
+        SELECT proposal_id
+        FROM mappingproposals
+        WHERE program_id = ? AND proposal_status = 'pending'
+        LIMIT 1
+    ");
+    $pendingStmt->execute([$programId]);
+    if ($pendingStmt->fetchColumn() !== false) {
+        mappingError('This outcomes version is locked while a mapping proposal awaits PD review.', 409);
+    }
+
     $stmt = $db->prepare('SELECT COUNT(*) FROM programs WHERE program_id = ?');
     $stmt->execute([$programId]);
     if ((int)$stmt->fetchColumn() === 0) {
         mappingError('The selected program was not found.', 404);
     }
-
-    $stmt = $db->prepare("
-        SELECT soc.so_content_id
-        FROM studentoutcomes so
-        JOIN studentoutcomescontents soc ON soc.so_id = so.so_id
-        WHERE so.program_id = ?
-          AND COALESCE(so.so_is_archived, 0) = 0
-          AND so.so_id = (
-              SELECT so2.so_id
-              FROM studentoutcomes so2
-              WHERE so2.program_id = ?
-                AND COALESCE(so2.so_is_archived, 0) = 0
-              ORDER BY so2.so_version_number DESC, so2.so_id DESC
-              LIMIT 1
-          )
-    ");
-    $stmt->execute([$programId, $programId]);
-    $availableSoIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
-    $availableSet = array_fill_keys($availableSoIds, true);
 
     $normalized = [];
     $seenIds = [];
@@ -515,12 +582,14 @@ function saveOutcomeFile(PDO $db, $ioId, array $body)
         $selectedSoIds = [];
         foreach ($soIds as $soId) {
             $soId = mappingPositiveInt($soId, 'student outcome');
-            if (!isset($availableSet[$soId])) {
-                mappingError('A selected student outcome is not available for this program.', 400);
-            }
             $selectedSoIds[$soId] = $soId;
         }
-        $normalized[] = ['id' => $id, 'text' => $text, 'so_ids' => array_values($selectedSoIds)];
+        $normalized[] = [
+            'id' => $id,
+            'text' => $text,
+            'so_ids' => array_values($selectedSoIds),
+            'mapping_submitted' => array_key_exists('so_ids', $outcome),
+        ];
     }
 
     $existingStmt = $db->prepare('SELECT co_content_id FROM courseoutcomescontents WHERE co_id = ?');
@@ -529,6 +598,39 @@ function saveOutcomeFile(PDO $db, $ioId, array $body)
     $keptIds = array_filter(array_column($normalized, 'id'));
     if (array_diff($keptIds, $existingIds)) {
         mappingError('An outcome row does not belong to this version.', 400);
+    }
+
+    $existingMappingStmt = $db->prepare("
+        SELECT coso.co_content_id, coso.so_content_id
+        FROM courseoutcomesstudentoutcomes coso
+        JOIN courseoutcomescontents coc ON coc.co_content_id = coso.co_content_id
+        JOIN studentoutcomescontents soc ON soc.so_content_id = coso.so_content_id
+        JOIN studentoutcomes so ON so.so_id = soc.so_id
+        WHERE coc.co_id = ? AND so.program_id = ?
+        ORDER BY coso.co_content_id, coso.so_content_id
+    ");
+    $existingMappingStmt->execute([$coId, $programId]);
+    $existingMappings = [];
+    foreach ($existingMappingStmt->fetchAll(PDO::FETCH_ASSOC) as $mapping) {
+        $contentId = (int)$mapping['co_content_id'];
+        $existingMappings[$contentId][] = (int)$mapping['so_content_id'];
+    }
+    foreach ($normalized as $outcome) {
+        if (!$outcome['mapping_submitted']) {
+            continue;
+        }
+        $existingSoIds = $outcome['id'] === null
+            ? []
+            : ($existingMappings[$outcome['id']] ?? []);
+        $submittedSoIds = array_values(array_unique($outcome['so_ids']));
+        sort($existingSoIds, SORT_NUMERIC);
+        sort($submittedSoIds, SORT_NUMERIC);
+        if ($existingSoIds !== $submittedSoIds) {
+            mappingError(
+                'Only a Program Director can change official CLO-to-SO links. IP and IO changes must be submitted as proposals and approved by the PD.',
+                403
+            );
+        }
     }
 
     $db->beginTransaction();
@@ -547,15 +649,6 @@ function saveOutcomeFile(PDO $db, $ioId, array $body)
     ");
     $deleteAssessmentLinks = $db->prepare('DELETE FROM courseoutcomesassessments WHERE co_content_id = ?');
     $deleteContent = $db->prepare('DELETE FROM courseoutcomescontents WHERE co_content_id = ? AND co_id = ?');
-    $removeProgramMappings = $db->prepare("
-        DELETE coso
-        FROM courseoutcomesstudentoutcomes coso
-        JOIN studentoutcomescontents soc ON soc.so_content_id = coso.so_content_id
-        JOIN studentoutcomes so ON so.so_id = soc.so_id
-        WHERE coso.co_content_id = ? AND so.program_id = ?
-    ");
-    $addMapping = $db->prepare('INSERT INTO courseoutcomesstudentoutcomes (so_content_id, co_content_id) VALUES (?, ?)');
-
     $savedIds = [];
     foreach ($normalized as $outcome) {
         if ($outcome['id'] === null) {
@@ -566,11 +659,6 @@ function saveOutcomeFile(PDO $db, $ioId, array $body)
             $update->execute([$outcome['text'], $contentId, $coId]);
         }
         $savedIds[] = $contentId;
-
-        $removeProgramMappings->execute([$contentId, $programId]);
-        foreach ($outcome['so_ids'] as $soId) {
-            $addMapping->execute([$soId, $contentId]);
-        }
     }
 
     $removedIds = array_diff($existingIds, $savedIds);
@@ -583,7 +671,183 @@ function saveOutcomeFile(PDO $db, $ioId, array $body)
     }
 
     $db->commit();
-    return ['saved_count' => count($savedIds)];
+    $savedOutcomes = [];
+    foreach ($normalized as $index => $outcome) {
+        $savedOutcomes[] = [
+            'id' => $savedIds[$index],
+            'text' => $outcome['text'],
+        ];
+    }
+    return ['saved_count' => count($savedIds), 'outcomes' => $savedOutcomes];
+}
+
+function submitOfficerMappingProposal(PDO $db, $ioId, $userId, array $body)
+{
+    $programId = mappingPositiveInt($body['program_id'] ?? null, 'program');
+    $courseVersionId = mappingPositiveInt($body['course_outcome_version_id'] ?? null, 'Course Outcome version');
+    $mapping = $body['mapping'] ?? null;
+    $note = trim((string)($body['note'] ?? ''));
+    if (!is_array($mapping) || count($mapping) > 150) {
+        mappingError('Provide the proposed mapping for the current Course Outcomes.', 400);
+    }
+    if (strlen($note) > 2000) {
+        mappingError('Proposal notes must be 2,000 characters or fewer.', 400);
+    }
+
+    $db->beginTransaction();
+    $fail = static function ($message, $status) use ($db) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        mappingError($message, $status);
+    };
+
+    $courseVersion = mappingGovernanceCurrentVersion($db, $programId, 'course', true);
+    $studentVersion = mappingGovernanceCurrentVersion($db, $programId, 'student', true);
+    if (!$courseVersion || !$studentVersion) {
+        $fail('The PD mapping needs active Course Outcome and Student Outcome versions before a proposal can be submitted.', 409);
+    }
+    if ($courseVersion['id'] !== $courseVersionId) {
+        $fail('This IO outcomes file is not the current program Course Outcome version. Reload the current file before proposing mapping changes.', 409);
+    }
+
+    $fileStmt = $db->prepare("
+        SELECT co_is_archived, program_id
+        FROM courseoutcomes
+        WHERE co_id = ? AND io_id = ?
+        LIMIT 1
+        FOR UPDATE
+    ");
+    $fileStmt->execute([$courseVersionId, (int)$ioId]);
+    $file = $fileStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$file || (int)$file['program_id'] !== $programId || (int)$file['co_is_archived'] === 1) {
+        $fail('Only the active IO outcomes file for this program can be submitted for PD mapping approval.', 403);
+    }
+
+    $pdStmt = $db->prepare('SELECT COUNT(*) FROM programdirectors WHERE program_id = ?');
+    $pdStmt->execute([$programId]);
+    if ((int)$pdStmt->fetchColumn() === 0) {
+        $fail('This program has no assigned Program Director to review a mapping proposal.', 409);
+    }
+    $pendingStmt = $db->prepare("
+        SELECT proposal_id
+        FROM mappingproposals
+        WHERE program_id = ? AND proposal_status = 'pending'
+        FOR UPDATE
+    ");
+    $pendingStmt->execute([$programId]);
+    if ($pendingStmt->fetchColumn() !== false) {
+        $fail('Another mapping proposal is awaiting PD review. Wait for that decision before submitting another.', 409);
+    }
+
+    $lockCourseRows = $db->prepare('SELECT co_content_id FROM courseoutcomescontents WHERE co_id = ? FOR UPDATE');
+    $lockCourseRows->execute([$courseVersion['id']]);
+    $lockCourseRows->fetchAll(PDO::FETCH_COLUMN);
+    $lockStudentRows = $db->prepare('SELECT so_content_id FROM studentoutcomescontents WHERE so_id = ? FOR UPDATE');
+    $lockStudentRows->execute([$studentVersion['id']]);
+    $lockStudentRows->fetchAll(PDO::FETCH_COLUMN);
+    $lockAssociations = $db->prepare("
+        SELECT coso.coso_id
+        FROM courseoutcomesstudentoutcomes coso
+        JOIN courseoutcomescontents coc ON coc.co_content_id = coso.co_content_id
+        JOIN studentoutcomescontents soc ON soc.so_content_id = coso.so_content_id
+        WHERE coc.co_id = ? AND soc.so_id = ?
+        FOR UPDATE
+    ");
+    $lockAssociations->execute([$courseVersion['id'], $studentVersion['id']]);
+    $lockAssociations->fetchAll(PDO::FETCH_COLUMN);
+
+    $snapshot = mappingGovernanceSnapshot($db, $courseVersion['id'], $studentVersion['id']);
+    if (!$snapshot['course_outcomes'] || !$snapshot['student_outcomes']) {
+        $fail('The current PD mapping needs at least one Course Outcome and Student Outcome before a proposal can be submitted.', 409);
+    }
+    $courseIds = array_column($snapshot['course_outcomes'], 'id');
+    $studentIds = array_fill_keys(array_column($snapshot['student_outcomes'], 'id'), true);
+    $normalizeMapping = static function (array $rows) use ($fail, $courseIds, $studentIds) {
+        $normalized = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                $fail('Each mapping row must be an object.', 400);
+            }
+            $courseId = filter_var($row['co_id'] ?? null, FILTER_VALIDATE_INT);
+            if ($courseId === false || $courseId <= 0) {
+                $fail('A valid Course Outcome row is required.', 400);
+            }
+            $courseId = (int)$courseId;
+            $studentOutcomeIds = $row['so_ids'] ?? null;
+            if (!in_array($courseId, $courseIds, true) || !is_array($studentOutcomeIds)) {
+                $fail('A mapping row does not belong to the current program version.', 400);
+            }
+            if (array_key_exists($courseId, $normalized)) {
+                $fail('Duplicate Course Outcome mapping rows are not allowed.', 400);
+            }
+            $normalized[$courseId] = [];
+            foreach ($studentOutcomeIds as $studentOutcomeId) {
+                $studentOutcomeId = filter_var($studentOutcomeId, FILTER_VALIDATE_INT);
+                if ($studentOutcomeId === false || $studentOutcomeId <= 0) {
+                    $fail('A valid Student Outcome is required.', 400);
+                }
+                $studentOutcomeId = (int)$studentOutcomeId;
+                if (!isset($studentIds[$studentOutcomeId])) {
+                    $fail('A selected Student Outcome is not part of the current PD version.', 400);
+                }
+                if (isset($normalized[$courseId][$studentOutcomeId])) {
+                    $fail('Duplicate Student Outcome selections are not allowed.', 400);
+                }
+                $normalized[$courseId][$studentOutcomeId] = true;
+            }
+        }
+        if (array_diff($courseIds, array_keys($normalized)) || array_diff(array_keys($normalized), $courseIds)) {
+            $fail('The proposal must include every current Course Outcome row.', 400);
+        }
+        return $normalized;
+    };
+
+    $normalized = $normalizeMapping($mapping);
+    $baseMapping = $body['base_mapping'] ?? null;
+    if (!is_array($baseMapping)) {
+        $fail('Reload the mapping before submitting a proposal.', 400);
+    }
+    $normalizedBase = $normalizeMapping($baseMapping);
+    $currentMatrix = mappingGovernanceMatrix($snapshot);
+    $canonicalize = static function (array $matrix) {
+        $canonical = [];
+        foreach ($matrix as $courseId => $studentOutcomeSet) {
+            $keys = array_keys($studentOutcomeSet);
+            $isList = $studentOutcomeSet === []
+                || $keys === range(0, count($studentOutcomeSet) - 1);
+            $studentOutcomeIds = $isList
+                ? array_map('intval', array_values($studentOutcomeSet))
+                : array_map('intval', $keys);
+            sort($studentOutcomeIds, SORT_NUMERIC);
+            $canonical[(int)$courseId] = $studentOutcomeIds;
+        }
+        ksort($canonical, SORT_NUMERIC);
+        return $canonical;
+    };
+    $canonicalBase = $canonicalize($normalizedBase);
+    $canonicalCurrent = $canonicalize($currentMatrix);
+    $canonicalProposal = $canonicalize($normalized);
+    if ($canonicalBase !== $canonicalCurrent) {
+        $fail('The PD mapping changed since you opened this file. Reload it before submitting a proposal.', 409);
+    }
+    if ($canonicalBase === $canonicalProposal) {
+        $fail('The proposed links match the official PD mapping; there are no mapping changes to submit.', 409);
+    }
+
+    $storedProposal = mappingGovernanceStoreProposal(
+        $db,
+        $programId,
+        $userId,
+        'io',
+        $courseVersion['id'],
+        $studentVersion['id'],
+        $snapshot,
+        $normalized,
+        $note
+    );
+    $db->commit();
+    return ['proposal_id' => $storedProposal['proposal_id'], 'status' => 'pending'];
 }
 
 function saveAssessmentFile(PDO $db, $ioId, array $body)
@@ -718,6 +982,13 @@ try {
             $fileId = mappingPositiveInt($_GET['id'] ?? null, 'outcomes file');
             mappingResponse(['status' => 'success', 'data' => mappingOutcomeFile($conn, $ioId, $fileId)]);
         }
+        if ($action === 'mapping_proposals') {
+            $programId = mappingPositiveInt($_GET['program_id'] ?? null, 'program');
+            mappingResponse([
+                'status' => 'success',
+                'data' => mappingOfficerProposalHistory($conn, $userId, $programId),
+            ]);
+        }
         if ($action === 'assessment_file') {
             $fileId = mappingPositiveInt($_GET['id'] ?? null, 'evaluation form');
             mappingResponse(['status' => 'success', 'data' => mappingAssessmentFile($conn, $ioId, $fileId)]);
@@ -745,6 +1016,18 @@ try {
     if ($action === 'save_outcomes') {
         mappingResponse(['status' => 'success', 'data' => saveOutcomeFile($conn, $ioId, $body)]);
     }
+    if ($action === 'submit_mapping_proposal') {
+        $sessionToken = $_SESSION['csrf'] ?? '';
+        $requestToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        if (!is_string($sessionToken) || $sessionToken === '' || !is_string($requestToken)
+            || !hash_equals($sessionToken, $requestToken)) {
+            mappingError('Your session verification expired. Refresh the page and try again.', 403);
+        }
+        mappingResponse([
+            'status' => 'success',
+            'data' => submitOfficerMappingProposal($conn, $ioId, $userId, $body),
+        ], 201);
+    }
     if ($action === 'save_assessment') {
         mappingResponse(['status' => 'success', 'data' => saveAssessmentFile($conn, $ioId, $body)]);
     }
@@ -752,6 +1035,15 @@ try {
         $id = mappingPositiveInt($body['id'] ?? null, 'file');
         if ($action === 'submit_outcomes') {
             $programId = mappingPositiveInt($body['program_id'] ?? null, 'program');
+            $pendingStmt = $conn->prepare("
+                SELECT COUNT(*)
+                FROM mappingproposals
+                WHERE program_id = ? AND proposal_status = 'pending'
+            ");
+            $pendingStmt->execute([$programId]);
+            if ((int)$pendingStmt->fetchColumn() > 0) {
+                mappingError('A mapping proposal is awaiting PD review. Wait for the PD decision before submitting this outcomes version.', 409);
+            }
             $stmt = $conn->prepare('UPDATE courseoutcomes SET co_is_archived = 1 WHERE co_id = ? AND io_id = ? AND program_id = ? AND COALESCE(co_is_archived, 0) = 0');
             $stmt->execute([$id, $ioId, $programId]);
         } else {
@@ -770,5 +1062,11 @@ try {
         $conn->rollBack();
     }
     error_log('IO mapping database error: ' . $error->getMessage());
+    mappingError('The mapping request could not be completed. Please try again.', 500);
+} catch (Throwable $error) {
+    if ($conn->inTransaction()) {
+        $conn->rollBack();
+    }
+    error_log('IO mapping error: ' . $error->getMessage());
     mappingError('The mapping request could not be completed. Please try again.', 500);
 }

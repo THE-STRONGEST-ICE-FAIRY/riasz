@@ -1,15 +1,58 @@
+<?php
+require_once __DIR__ . '/auth.php';
+requireProgramDirector();
+if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RIAS Internship Officer Dashboard</title>
+    <meta name="csrf-token" content="<?= htmlspecialchars($_SESSION['csrf'], ENT_QUOTES, 'UTF-8') ?>">
+    <title>Student Requirements Checklist - Program Director</title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     
     <link rel="stylesheet" href="Programdistyle.css">
+    <style>
+        .requirements-page .requirements-summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-bottom: 25px; }
+        .requirements-page .page-header { align-items: flex-end; gap: 16px; }
+        .requirements-page .page-header h1 { margin: 0; }
+        .requirements-page .page-header p { margin: 8px 0 0; color: #66717d; font-size: 13px; }
+        .requirements-page .requirements-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid #eee; }
+        .requirements-page .requirements-toolbar h2 { margin: 0; color: #1e3b99; font-size: 16px; }
+        .requirements-page .requirements-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .requirements-page .requirements-controls select,
+        .requirements-page .requirements-controls input { min-height: 36px; border: 1px solid #d5dce5; border-radius: 4px; padding: 6px 10px; color: #475365; font: inherit; font-size: 13px; }
+        .requirements-page .requirements-controls input { width: min(220px, 100%); }
+        .requirements-page .requirements-message { margin: 0 20px 12px; padding: 10px 12px; border: 1px solid #d5dce5; background: #f8fafc; color: #475365; font-size: 13px; }
+        .requirements-page .requirements-message--error { border-color: #dfb2af; background: #fff5f4; color: #9c3430; }
+        .requirements-page .requirements-table-wrap { padding: 10px; }
+        .requirements-page .requirements-student-name { font-weight: 500; }
+        .requirements-page .requirements-student-details { display: block; margin-top: 4px; color: #737d89; font-size: 11px; line-height: 1.5; }
+        .requirements-page .requirements-status { color: #475365; white-space: nowrap; }
+        .requirements-page .requirements-status--error { color: #a4262c; }
+        .requirements-page .requirements-status--warning { color: #91620d; }
+        .requirements-page .requirements-status--success { color: #216e39; }
+        .requirements-page .requirements-notify { border: 1px solid #29429c; border-radius: 3px; padding: 7px 10px; background: #fff; color: #29429c; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+        .requirements-page .requirements-notify:hover:not(:disabled) { background: #29429c; color: #fff; }
+        .requirements-page .requirements-notify:disabled { cursor: not-allowed; opacity: .55; }
+        @media (max-width: 1050px) {
+            .requirements-page .requirements-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .requirements-page.main-content { padding-right: 22px; padding-left: 22px; }
+        }
+        @media (max-width: 620px) {
+            .requirements-page .requirements-summary-grid { grid-template-columns: 1fr; gap: 12px; }
+            .requirements-page .page-header { align-items: flex-start; flex-direction: column; }
+            .requirements-page .requirements-controls { width: 100%; }
+            .requirements-page .requirements-controls select,
+            .requirements-page .requirements-controls input { flex: 1 1 100%; width: 100%; }
+        }
+    </style>
 </head>
 <body>
     <header class="top-nav">
@@ -59,110 +102,98 @@
             </div>
             <div class="nav-item" onclick="window.location.href='mapping.php'">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-                <span class="nav-label">Mapping</span>
+                <span class="nav-label">Rubrics &amp; Outcomes</span>
             </div>
             <div class="nav-item active" onclick="window.location.href='requirements.php'">
                 <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                <span class="nav-label">Student Requirements</span>
+                <span class="nav-label">Progress</span>
             </div>
         </aside>
 
-    <main class="main-content">
+    <main class="main-content requirements-page">
         <div class="page-header">
-            <div class="header-left">
-                <div class="date-text" id="currentDate">Wednesday, April 29, 2026</div>
-                <div class="time-text" id="currentTime">09:30 AM</div>
+            <div>
+                <h1 class="huge-date">Student Requirements Checklist</h1>
+                <p id="requirementsScope">Loading your assigned programs...</p>
+            </div>
+            <div class="header-right">
+                <button class="btn-action" id="refreshRequirementsBtn" type="button" style="background-color: #29429c; color: white; padding: 8px 16px; border-radius: 4px; font-weight: 500;">
+                    Refresh Checklist
+                </button>
             </div>
         </div>
 
-        <div class="stats-row" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 25px;">
+        <div class="requirements-summary-grid">
             <div class="panel stat-panel-accent">
-                <div class="stat-label">Midterm Papers</div>
+                <div class="stat-label">Monthly Attendance Reports</div>
                 <div class="stat-main">
-                    <span class="stat-number">47</span>
-                    <span class="stat-total">/ 50</span>
+                    <span class="stat-number" id="attendance-submitted">—</span>
+                    <span class="stat-total">/ <span id="attendance-due">—</span></span>
                 </div>
-                <div class="stat-subtext">96% Completion</div>
+                <div class="stat-subtext" id="attendance-completion">Loading...</div>
             </div>
 
             <div class="panel stat-panel-accent">
-                <div class="stat-label">Final Papers</div>
+                <div class="stat-label">Monthly Accomplishment Reports</div>
                 <div class="stat-main">
-                    <span class="stat-number">12</span>
-                    <span class="stat-total">/ 50</span>
+                    <span class="stat-number" id="accomplishment-submitted">—</span>
+                    <span class="stat-total">/ <span id="accomplishment-due">—</span></span>
                 </div>
-                <div class="stat-subtext">Collection in progress</div>
+                <div class="stat-subtext" id="accomplishment-completion">Loading...</div>
             </div>
 
             <div class="panel stat-panel-accent" style="border-left-color: #27bda1;">
-                <div class="stat-label">Attendance Logs</div>
+                <div class="stat-label">Final Report + Narrative</div>
                 <div class="stat-main">
-                    <span class="stat-number">Active</span>
-                    <span class=\"pulse-icon\">●</span>
+                    <span class="stat-number" id="final-submitted">—</span>
+                    <span class="stat-total">/ <span id="final-due">—</span></span>
                 </div>
-                <div class="stat-subtext">Link sent: 08:45 AM</div>
+                <div class="stat-subtext" id="final-completion">Required at internship end</div>
             </div>
 
             <div class="panel stat-panel-accent" style="border-left-color: #f1b347;">
-                <div class="stat-label">Clearance Rate</div>
+                <div class="stat-label">Internship Status</div>
                 <div class="stat-main">
-                    <span class="stat-number">24%</span>
+                    <span class="stat-number" id="student-count">—</span>
+                    <span class="stat-total">interns</span>
                 </div>
-                <div class="stat-subtext">12 Interns Cleared</div>
+                <div class="stat-subtext" id="status-breakdown">Loading...</div>
             </div>
         </div>
 
-        <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; border-bottom: 1px solid #eee;">
-            <div class="panel-title" style="font-size: 15px; color: #1e3b99;"><b>Student Requirements Checklist</b></div>
-            
-            <div class="header-controls" style="display: flex; gap: 10px; align-items: center;">
-                <select id="statusFilter" class="filter-select" style="padding: 6px 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px; color: #666;">
-                    <option value="all">All Submissions</option>
-                    <option value="midterm">Submitted Midterm</option>
-                    <option value="final">Submitted Final</option>
-                    <option value="attendance">Complete Attendance</option>
-                    <option value="incomplete">Incomplete Only</option>
-                </select>
-
-                <div class="search-box" style="position: relative;">
-                    <input type="text" id="studentSearch" placeholder="Search name..." 
-                        style="padding: 6px 12px; width: 180px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px; transition: width 0.3s ease;">
+        <section class="panel" aria-labelledby="requirementsHeading">
+            <div class="requirements-toolbar">
+                <h2 id="requirementsHeading">Student Submissions</h2>
+                <div class="requirements-controls">
+                    <select id="statusFilter" aria-label="Filter student requirements">
+                        <option value="all">All Submissions</option>
+                        <option value="attendance">Submitted Attendance</option>
+                        <option value="accomplishment">Submitted Accomplishment</option>
+                        <option value="final">Complete Final Report + Narrative</option>
+                        <option value="incomplete">Incomplete Only</option>
+                    </select>
+                    <input type="search" id="studentSearch" placeholder="Search students..." aria-label="Search students">
                 </div>
             </div>
-        </div>
-
-            <div class="table-responsive" style="padding: 10px;">
+            <div id="requirementsMessage" class="requirements-message" role="status" aria-live="polite" hidden></div>
+            <div class="table-responsive requirements-table-wrap">
                 <table class="excel-mapping-table">
                     <thead>
                         <tr>
                             <th style="width: 250px;">Student Name</th>
-                            <th>Attendance today</th>
-                            <th>Midterm Paper</th>
-                            <th>Final Paper</th>
-                            <th>Clearance</th>
+                            <th>Monthly Attendance</th>
+                            <th>Monthly Accomplishment</th>
+                            <th>Final Report + Narrative</th>
+                            <th>Internship Status</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        <tr>
-                            <td style="font-weight: 500;">DELA CRUZ, JUAN A.</td>
-                            <td><b style="color: #ff0000;">Not Submitted</b></td>
-                            <td><span class="status-tag tag-deployed">RECEIVED</span></td>
-                            <td><span class="status-tag tag-waiting">PENDING</span></td>
-                            <td><b style="color: #f1b347;">ONGOING</b></td>
-                            <td style="text-align: center;">
-                                <button class="notify-btn" 
-                                        data-id="101" 
-                                        data-name="DELA CRUZ, JUAN A." 
-                                        onclick="notifyStudent(this)">
-                                    Notify Student
-                                </button>
-                            </td>
-                        </tr>
+                    <tbody id="requirements-list">
+                        <tr><td colspan="6" style="text-align: center; padding: 24px;">Loading student requirements...</td></tr>
                     </tbody>
                 </table>
             </div>
-        </div>
+        </section>
     </main>
 </div>
 
@@ -171,75 +202,6 @@
         <div class="footer-copy">Copyright © <span id="current-year"></span> <a href="#">Asia Pacific College</a>. All rights reserved.</div>
     </footer>
 
-    <script>
-document.addEventListener('DOMContentLoaded', function() {
-    const searchInput = document.getElementById('studentSearch');
-    const filterSelect = document.getElementById('statusFilter');
-    const tableRows = document.querySelectorAll('.excel-mapping-table tbody tr');
-
-    function filterTable() {
-        const searchTerm = searchInput.value.toLowerCase();
-        const filterValue = filterSelect.value;
-
-        tableRows.forEach(row => {
-            const studentName = row.cells[0].textContent.toLowerCase();
-            const midtermStatus = row.cells[1].textContent.toUpperCase();
-            const finalStatus = row.cells[2].textContent.toUpperCase();
-            const clearanceStatus = row.cells[4].textContent.toUpperCase();
-
-            // Check if name matches search
-            const matchesSearch = studentName.includes(searchTerm);
-
-            // Check if row matches filter criteria
-            let matchesFilter = true;
-            if (filterValue === 'midterm') matchesFilter = midtermStatus.includes('RECEIVED') || midtermStatus.includes('SUBMITTED');
-            if (filterValue === 'final') matchesFilter = finalStatus.includes('RECEIVED') || finalStatus.includes('SUBMITTED');
-            if (filterValue === 'attendance') matchesFilter = row.cells[3].textContent.includes('600 / 600');
-            if (filterValue === 'incomplete') matchesFilter = clearanceStatus.includes('INCOMPLETE') || clearanceStatus.includes('ONGOING');
-
-            // Show or hide row
-            if (matchesSearch && matchesFilter) {
-                row.style.display = "";
-            } else {
-                row.style.display = "none";
-            }
-        });
-    }
-
-    // Listen for typing and dropdown changes
-    searchInput.addEventListener('keyup', filterTable);
-    filterSelect.addEventListener('change', filterTable);
-
-    function notifyStudent(btn) {
-    const studentName = btn.getAttribute('data-name');
-    const studentId = btn.getAttribute('data-id'); // For future DB query
-
-    // Change button state to show "Sending"
-    const originalText = btn.innerText;
-    btn.innerText = "Sending...";
-    btn.disabled = true;
-    btn.style.opacity = "0.7";
-
-    // Simulate an AJAX/Database call
-    setTimeout(() => {
-        // Here is where you will eventually put your fetch() or $.ajax() 
-        // to a PHP file (e.g., send_notification.php)
-        
-        btn.innerText = "Notified!";
-        btn.style.backgroundColor = "#27bda1"; // Success Green
-        btn.style.color = "white";
-        
-        console.log(`Notification sent to ${studentName} (ID: ${studentId})`);
-
-        // Reset the button after 3 seconds
-        setTimeout(() => {
-            btn.innerText = originalText;
-            btn.disabled = false;
-            btn.style.opacity = "1";
-            btn.style.backgroundColor = ""; // Resets to CSS default
-            btn.style.color = "";
-        }, 3000);
-    }, 1000);
-}
-});
-</script>
+    <script src="script.js"></script>
+    <script src="requirements.js"></script>
+    <script src="../login/login-date.js"></script>

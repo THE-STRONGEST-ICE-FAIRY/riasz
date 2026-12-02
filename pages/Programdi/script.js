@@ -1,512 +1,331 @@
-// 1. Real-Time Clock & Date
-function updateTime() {
-    const now = new Date();
+(() => {
+    const getElement = (id) => document.getElementById(id);
+    const setText = (id, value) => {
+        const element = getElement(id);
+        if (element) element.textContent = value == null ? '' : String(value);
+    };
 
-    // Format Date (MM/DD/YYYY)
-    const dateStr = String(now.getMonth()+1).padStart(2,'0') + '/' +
-                    String(now.getDate()).padStart(2,'0') + '/' +
-                    now.getFullYear();
-
-    // Format Time (HH:MM:SS AM/PM)
-    let hrs = now.getHours();
-    const ampm = hrs >= 12 ? 'PM' : 'AM';
-    hrs = hrs % 12 || 12;
-    const timeStr = String(hrs).padStart(2,'0') + ':' +
-                    String(now.getMinutes()).padStart(2,'0') + ':' +
-                    String(now.getSeconds()).padStart(2,'0') + ' ' + ampm;
-
-    // Only update if elements exist
-    if (document.getElementById('real-time-date'))
-        document.getElementById('real-time-date').innerText = dateStr;
-    if (document.getElementById('real-time-clock'))
-        document.getElementById('real-time-clock').innerText = timeStr;
-    if (document.getElementById('current-year'))
-        document.getElementById('current-year').innerText = now.getFullYear();
-
-}
-
-// Initialize clock immediately, then update every second
-setInterval(updateTime, 1000);
-updateTime();
-
-// 2. Sidebar Toggle
-document.getElementById('menuToggle').addEventListener('click', () => {
-    document.getElementById('sidebar').classList.toggle('expanded');
-});
-
-const bellIcon = document.getElementById('bellIcon');
-const notifDropdown = document.getElementById('notifDropdown');
-const notifBadge = document.getElementById('notifBadge');
-const noNotifMsg = document.getElementById('noNotifMsg');
-const notifDetailPanel = document.getElementById('notifDetailPanel');
-const detailBody = document.getElementById('detailBody');
-let unreadCount = 0;
-
-bellIcon.addEventListener('click', (e) => {
-    e.stopPropagation();
-    notifDropdown.classList.toggle('active');
-    
-    if (notifDropdown.classList.contains('active')) {
-        if (notifBadge) {
-            notifBadge.style.display = 'none';
-            unreadCount = 0;
-        }
-    } else {
-        if (notifDetailPanel) notifDetailPanel.style.display = 'none';
+    function updateClock() {
+        const now = new Date();
+        setText('real-time-date', now.toLocaleDateString(undefined, {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric'
+        }));
+        setText('real-time-clock', now.toLocaleTimeString(undefined, {
+            hour: 'numeric',
+            minute: '2-digit',
+            second: '2-digit'
+        }));
+        setText('current-year', now.getFullYear());
     }
-});
 
-notifDropdown.addEventListener('click', (e) => e.stopPropagation());
-if (notifDetailPanel) notifDetailPanel.addEventListener('click', (e) => e.stopPropagation());
+    function initialsFor(firstName, lastName) {
+        return `${firstName.trim().charAt(0)}${lastName.trim().charAt(0)}`.toUpperCase() || 'PD';
+    }
 
-document.addEventListener('click', () => {
-    notifDropdown.classList.remove('active');
-    if (notifDetailPanel) notifDetailPanel.style.display = 'none';
-});
+    function renderEvents(events, eventRange = null) {
+        const tbody = getElement('calendar-events-tbody');
+        if (!tbody) return;
+        tbody.replaceChildren();
 
-// 4. Academic Year Dropdown Logic
-const changeYearBtn = document.getElementById('changeYearBtn');
-const yearDropdown = document.getElementById('yearDropdown');
-const displayAcadYear = document.getElementById('display-acad-year');
-const applyAcadYearBtn = document.getElementById('applyAcadYearBtn');
-const acadStartDate = document.getElementById('acadStartDate');
-const acadEndDate = document.getElementById('acadEndDate');
-
-if (changeYearBtn) {
-    changeYearBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        yearDropdown.classList.toggle('active');
-    });
-}
-
-if (yearDropdown) {
-    // Prevent dropdown from closing when clicking inside it
-    yearDropdown.addEventListener('click', (e) => {
-        e.stopPropagation();
-    });
-}
-
-if (applyAcadYearBtn) {
-    applyAcadYearBtn.addEventListener('click', () => {
-        if (acadStartDate.value && acadEndDate.value) {
-            const startYear = new Date(acadStartDate.value).getFullYear();
-            const endYear = new Date(acadEndDate.value).getFullYear();
-            
-            displayAcadYear.innerText = `${startYear}-${endYear}`;
-            
-            // Add a brief flash effect to show it updated
-            displayAcadYear.style.color = '#f1b347';
-            setTimeout(() => displayAcadYear.style.color = '#333', 500);
-            
-            yearDropdown.classList.remove('active');
-        } else {
-            alert('Please select both a start date and an end date.');
-        }
-    });
-}
-
-if (yearDropdown) {
-    document.addEventListener('click', () => {
-        yearDropdown.classList.remove('active');
-    });
-}
-
-// 5. Modal Logic (Set Event/Task)
-const modalOverlay = document.getElementById('taskModalOverlay');
-const openModalBtn = document.getElementById('openTaskModalBtn');
-const closeModalBtn = document.getElementById('closeModalBtn');
-const saveTaskBtn = document.getElementById('saveTaskBtn');
-
-if (openModalBtn) {
-    openModalBtn.addEventListener('click', () => {
-        modalOverlay.classList.add('active');
-    });
-}
-
-if (closeModalBtn) {
-    closeModalBtn.addEventListener('click', () => {
-        modalOverlay.classList.remove('active');
-    });
-}
-
-if (modalOverlay) {
-    // Close modal if clicking outside the white box
-    modalOverlay.addEventListener('click', (e) => {
-        if (e.target === modalOverlay) {
-            modalOverlay.classList.remove('active');
-        }
-    });
-}
-
-// Save Button Action - Creates Notification
-if (saveTaskBtn) {
-    saveTaskBtn.addEventListener('click', async () => {
-        const titleInput = document.getElementById('taskTitle');
-        const dateInput = document.getElementById('taskDate');
-        const startTimeInput = document.getElementById('taskStartTime');
-
-        // Show error message if required inputs are missing
-        if (!titleInput.value.trim() || !dateInput.value || !startTimeInput.value) {
-            alert("Error: Please fill in the required inputs (Title, Date, Start Time) before saving.");
+        if (!events.length) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 2;
+            cell.textContent = eventRange
+                ? 'No events are available for the selected date range.'
+                : 'No upcoming events are available for this program.';
+            row.appendChild(cell);
+            tbody.appendChild(row);
             return;
         }
 
-        const title = document.getElementById('taskTitle').value;
-        const date = document.getElementById('taskDate').value;
-        const startTime = document.getElementById('taskStartTime').value;
-        const endTime = document.getElementById('taskEndTime').value;
-
-        // Prepare data to send
-        const formData = new FormData();
-        formData.append('title', title);
-        formData.append('date', date);
-        formData.append('start_time', startTime);
-        formData.append('end_time', endTime);
-        formData.append('action', 'create_notification');
-
-        // Change button text to show loading state
-        const originalText = saveTaskBtn.innerText;
-        saveTaskBtn.innerText = 'Saving...';
-        saveTaskBtn.disabled = true;
-
-        try {
-            const response = await fetch('manage_notifications.php', {
-                method: 'POST',
-                body: formData
-            });
-            const result = await response.json();
-
-            if (result.status === 'success') {
-                // Add notification to the dropdown dynamically
-                const notifHeader = notifDropdown.querySelector('.notif-header');
-                
-                if (noNotifMsg) noNotifMsg.style.display = 'none';
-                
-                unreadCount++;
-                if (notifBadge) {
-                    notifBadge.innerText = unreadCount;
-                    notifBadge.style.display = 'block';
-                }
-                
-                const newNotif = document.createElement('div');
-                newNotif.className = 'notif-item';
-                newNotif.innerHTML = `<strong>Task Added:</strong> ${result.data.title}`;
-                
-                newNotif.addEventListener('click', () => {
-                    if (newNotif.classList.contains('active-notif')) {
-                        notifDetailPanel.style.display = 'none';
-                        newNotif.style.background = '';
-                        newNotif.classList.remove('active-notif');
-                    } else {
-                        detailBody.innerHTML = `
-                            <div style="margin-bottom: 8px;"><strong>Title:</strong> ${result.data.title}</div>
-                            <div style="margin-bottom: 8px;"><strong>Date:</strong> ${result.data.date}</div>
-                            <div style="margin-bottom: 8px;"><strong>Time:</strong> ${result.data.start_time} - ${result.data.end_time}</div>
-                        `;
-                        notifDetailPanel.style.display = 'block';
-                        
-                        notifDropdown.querySelectorAll('.notif-item').forEach(item => {
-                            item.style.background = '';
-                            item.classList.remove('active-notif');
-                        });
-                        newNotif.style.background = '#f0f4ff';
-                        newNotif.classList.add('active-notif');
-                    }
+        events.forEach((event) => {
+            const row = document.createElement('tr');
+            const dateCell = document.createElement('td');
+            const eventCell = document.createElement('td');
+            const eventDate = new Date(`${event.date}T00:00:00`);
+            dateCell.textContent = Number.isNaN(eventDate.getTime())
+                ? event.date
+                : eventDate.toLocaleDateString(undefined, {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric'
                 });
-                
-                notifHeader.insertAdjacentElement('afterend', newNotif); // Insert right below header
-                
-                modalOverlay.classList.remove('active');
 
-                // Update the calendar events table
-                const calTbody = document.getElementById('calendar-events-tbody');
-                if (calTbody && date && title) {
-                    // Clear out any preset/dummy data if it still exists in the browser cache
-                    if (calTbody.innerHTML.includes('INTERN2 End')) {
-                        calTbody.innerHTML = '';
-                    }
-
-                    // Format the date to "Month Day" (e.g. "September 1")
-                    const [year, month, day] = date.split('-');
-                    const dateObj = new Date(year, month - 1, day);
-                    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-                    const dateText = `${months[dateObj.getMonth()]} ${dateObj.getDate()}`;
-                    
-                    const newRow = document.createElement('tr');
-                    newRow.innerHTML = `<td>${dateText}</td><td>${title}</td>`;
-                    
-                    // Insert at the top of the table body
-                    calTbody.insertBefore(newRow, calTbody.firstChild);
-                }
-                
-                // Clear modal inputs
-                document.querySelectorAll('.task-modal .input-box').forEach(input => {
-                    input.value = '';
-                });
-                document.querySelectorAll('.task-modal .select-box').forEach(select => {
-                    select.selectedIndex = 0;
-                });
-                if (document.getElementById('taskProgram')) {
-                    document.getElementById('taskProgram').innerHTML = '<option value="">All Programs</option>';
-                }
-                // Reset date picker back to today's date
-                const today = new Date();
-                document.getElementById('taskDate').value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-            } else {
-                alert('Failed to save task: ' + result.message);
-            }
-        } catch (error) {
-            console.error('Error:', error);
-            alert('A connection error occurred.');
-        } finally {
-            saveTaskBtn.innerText = originalText;
-            saveTaskBtn.disabled = false;
-        }
-    });
-}
-
-// 6. Modal Tabs Toggle (EVENT / TASK)
-const tabBtns = document.querySelectorAll('.tab-btn');
-tabBtns.forEach(btn => {
-    btn.addEventListener('click', function() {
-        tabBtns.forEach(b => b.classList.remove('active', 'inactive'));
-        tabBtns.forEach(b => b.classList.add('inactive'));
-        this.classList.remove('inactive');
-        this.classList.add('active');
-        // You can add logic here to show/hide fields depending on tab
-    });
-});
-
-// 7. Simple Calendar View
-function renderCalendar() {
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const today = now.getDate();
-
-    // Get first day of month and number of days
-    const firstDay = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-
-    let html = `<div style="text-align:center;font-weight:bold;margin-bottom:5px;">${months[month]} ${year}</div>`;
-    html += `<table style="width:100%;border-collapse:collapse;font-size:13px;text-align:center;">
-        <tr style="color:#1e3b99;"><th>Su</th><th>Mo</th><th>Tu</th><th>We</th><th>Th</th><th>Fr</th><th>Sa</th></tr><tr>`;
-
-    let day = 1;
-    for (let i = 0; i < 6; i++) { // 6 weeks max
-        for (let j = 0; j < 7; j++) {
-            if ((i === 0 && j < firstDay) || day > daysInMonth) {
-                html += `<td style="padding:4px 0;"></td>`;
-            } else {
-                let style = (day === today) ? 'background:#f1b347;color:white;border-radius:50%;font-weight:bold;' : '';
-                html += `<td style="padding:4px 0;${style}">${day}</td>`;
-                day++;
-            }
-        }
-        html += '</tr>';
-        if (day > daysInMonth) break;
-        if (i < 5) html += '<tr>';
-    }
-    html += '</table>';
-    const calendarView = document.getElementById('calendar-view');
-    if (calendarView) {
-        calendarView.innerHTML = html;
-    }
-}
-renderCalendar();
-
-// --- Modal Date & Time Pickers Setup ---
-const taskDateInput = document.getElementById('taskDate');
-
-// Set initial value
-if (taskDateInput) {
-    const today = new Date();
-    const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    taskDateInput.value = localDate;
-}
-
-// --- 8. Last Visited Page Tracking ---
-const pageNames = {
-    '_index.php': 'Home',
-    'master_list.php': 'Master List',
-    'reports.php': 'Reports',
-    'progress.php': 'Progress',
-    'mapping.php': 'Mapping'
-};
-
-// Get the exact filename from the URL, or default to Home if omitted
-let currentPath = window.location.pathname.split('/').pop();
-if (!currentPath) currentPath = '_index.php';
-
-let lastPath = localStorage.getItem('currentPagePath');
-
-// If the user navigated to a different page, update the 'last visited' record
-if (lastPath && lastPath !== currentPath) {
-    localStorage.setItem('lastVisitedPath', lastPath);
-}
-localStorage.setItem('currentPagePath', currentPath);
-
-const lastVisitedPath = localStorage.getItem('lastVisitedPath');
-const lastVisitedLink = document.getElementById('last-visited-link');
-
-if (lastVisitedLink) {
-    if (lastVisitedPath && pageNames[lastVisitedPath] && lastVisitedPath !== currentPath) {
-        lastVisitedLink.href = lastVisitedPath;
-        lastVisitedLink.innerText = `Go to your last visited page: ${pageNames[lastVisitedPath]} ↩`;
-        lastVisitedLink.style.display = 'inline';
-    } else {
-        lastVisitedLink.style.display = 'none';
-    }
-}
-
-// --- 9. File Upload & Pie Chart Logic ---
-const fileUpload = document.getElementById('internDataUpload');
-let internChart = null;
-
-if (fileUpload) {
-    fileUpload.addEventListener('change', function(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            try {
-                const data = new Uint8Array(e.target.result);
-                // XLSX parses both Excel AND CSV automatically
-                const workbook = XLSX.read(data, {type: 'array'});
-                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-                const jsonData = XLSX.utils.sheet_to_json(firstSheet, {header: 1});
-                
-                processChartData(jsonData);
-            } catch (err) {
-                console.error("Error parsing file:", err);
-                alert("Failed to parse file. Ensure it is a valid CSV or Excel file.");
-            }
-        };
-        reader.readAsArrayBuffer(file);
-    });
-}
-
-function processChartData(data) {
-    // Filter out completely empty rows
-    data = data.filter(row => row && row.length > 0);
-    if (!data || data.length === 0) return;
-    
-    const firstRow = data[0];
-    if (!firstRow || firstRow.length === 0) return;
-    
-    let labels = [];
-    let values = [];
-    
-    // Check if second column exists and next rows have numeric values in it (Key-Value format)
-    let isKeyValue = firstRow.length >= 2 && data.length > 1 && !isNaN(Number(data[1][1]));
-    
-    if (isKeyValue) {
-        // Skip header row if it's text-text, but data is text-number
-        let startIdx = isNaN(Number(data[0][1])) ? 1 : 0;
-        for(let i = startIdx; i < data.length; i++) {
-            labels.push(data[i][0] || 'Unknown');
-            values.push(Number(data[i][1]) || 0);
-        }
-    } else {
-        // Frequency map of the first column (e.g., flat list of programs row by row)
-        let counts = {};
-        // Assume first row is header, start at 1
-        for(let i = 1; i < data.length; i++) {
-            let val = data[i][0];
-            if (val !== undefined && val !== null && val !== '') {
-                counts[val] = (counts[val] || 0) + 1;
-            }
-        }
-        labels = Object.keys(counts);
-        values = Object.values(counts);
-    }
-    
-    renderPieChart(labels, values);
-}
-
-function renderPieChart(labels, values) {
-    const canvas = document.getElementById('internPieChart');
-    const placeholder = document.getElementById('chartPlaceholderText');
-    const legendContainer = document.getElementById('chartLegend');
-    const titleContainer = document.getElementById('internTotalTitle');
-    
-    if (!canvas) return;
-    
-    canvas.style.display = 'block';
-    if (placeholder) placeholder.style.display = 'none';
-    
-    if (internChart) {
-        internChart.destroy();
-    }
-    
-    const backgroundColors = ['#ff8a8a', '#2e96ff', '#27bda1', '#f1b347', '#9b59b6', '#e67e22', '#34495e', '#16a085', '#e74c3c'];
-    
-    // Check if Chart is available via CDN
-    if (typeof Chart === 'undefined') {
-        alert("Chart.js failed to load. Please check your internet connection.");
-        return;
-    }
-
-    internChart = new Chart(canvas, {
-        type: 'pie',
-        data: {
-            labels: labels,
-            datasets: [{
-                data: values,
-                backgroundColor: backgroundColors,
-                borderWidth: 1
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    display: false // Hide default legend to use our custom formatted one
-                }
-            }
-        }
-    });
-    
-    // Populate Custom Legend and dynamic title
-    if (legendContainer) {
-        let legendHTML = '';
-        let total = values.reduce((a, b) => a + b, 0);
-        if (titleContainer) titleContainer.innerText = `${total} Interns`;
-        
-        labels.forEach((label, i) => {
-            let color = backgroundColors[i % backgroundColors.length];
-            legendHTML += `<div><span style="color: ${color};">●</span> ${label} <span style="float: right; background: #1e3b99; color: white; padding: 2px 6px; border-radius: 4px;">${values[i]}</span></div>`;
+            const time = [event.start_time, event.end_time].filter(Boolean).join(' - ');
+            eventCell.textContent = `${event.title || 'Internship event'}${time ? ` (${time})` : ''}`;
+            if (event.description) eventCell.title = event.description;
+            row.append(dateCell, eventCell);
+            tbody.appendChild(row);
         });
-        legendContainer.innerHTML = legendHTML;
     }
-}
 
-// --- 10. Dynamic Program Dropdown based on School ---
-const taskSchoolSelect = document.getElementById('taskSchool');
-const taskProgramSelect = document.getElementById('taskProgram');
+    function renderCalendarRange(range) {
+        const title = getElement('calendarTitle');
+        const subtitle = getElement('calendarSubtitle');
+        const summary = getElement('calendarRangeSummary');
+        if (!title || !subtitle || !summary) return;
 
-if (taskSchoolSelect && taskProgramSelect) {
-    const programsBySchool = {
-        'SoE': ['Civil Engineering', 'Computer Engineering', 'Electronics Engineering'],
-        'SoCIT': ['Computer Science', 'Information Technologies'],
-        'SoM': ['Accountancy', 'Business Administration', 'Tourism Management'],
-        'SoMA': ['Psychology', 'Multimedia Arts']
-    };
-
-    taskSchoolSelect.addEventListener('change', function() {
-        const school = this.value;
-        taskProgramSelect.innerHTML = '<option value="">All Programs</option>';
-        
-        if (programsBySchool[school]) {
-            programsBySchool[school].forEach(program => {
-                const option = document.createElement('option');
-                option.value = program;
-                option.textContent = program;
-                taskProgramSelect.appendChild(option);
-            });
+        if (!range) {
+            title.textContent = 'Upcoming Internship Events';
+            subtitle.textContent = 'Events for your program and direct notifications';
+            summary.textContent = 'Showing upcoming events';
+            return;
         }
-    });
-}
+
+        const startYear = range.start.slice(0, 4);
+        const endYear = range.end.slice(0, 4);
+        const academicYear = startYear === endYear ? startYear : `${startYear}-${endYear}`;
+        title.textContent = `Internship Calendar Events for the Academic Year ${academicYear}`;
+        subtitle.textContent = `Events from ${range.start} through ${range.end}`;
+        summary.textContent = `Showing ${range.start} to ${range.end}`;
+    }
+
+    function renderProfile(profile) {
+        const firstName = String(profile.first_name || '').trim();
+        const lastName = String(profile.last_name || '').trim();
+        const fullName = [firstName, lastName].filter(Boolean).join(' ') || 'Program Director';
+        const initials = initialsFor(firstName, lastName);
+        const avatar = getElement('profileAvatar');
+        const headerAvatar = getElement('headerProfile');
+
+        setText('dashboardGreeting', `Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 17 ? 'afternoon' : 'evening'}, ${firstName || 'Program Director'}`);
+        setText('profileName', fullName);
+        setText('profileEmail', profile.email || 'Not provided');
+        setText('profilePrograms', profile.programs.length ? profile.programs.join(', ') : 'No program assigned');
+        setText('headerInitials', initials);
+        if (headerAvatar) headerAvatar.setAttribute('aria-label', `Account options for ${fullName}`);
+
+        if (avatar) {
+            avatar.textContent = initials;
+            if (profile.photo) {
+                const image = document.createElement('img');
+                image.src = profile.photo;
+                image.alt = '';
+                image.addEventListener('error', () => {
+                    image.remove();
+                    avatar.textContent = initials;
+                }, { once: true });
+                avatar.replaceChildren(image);
+            }
+        }
+    }
+
+    function renderSummary(summary) {
+        const statuses = summary.status_counts;
+        setText('statInterns', summary.interns);
+        setText('statDeployed', statuses.deployed);
+        setText('statWaiting', statuses.waiting);
+        setText('statAssessed', summary.assessed_internships);
+        setText('statusDeployed', statuses.deployed);
+        setText('statusWaitingDetail', statuses.waiting);
+        setText('statusUndeployed', statuses.undeployed);
+        setText('statusUnlisted', statuses.unlisted);
+        setText('assessmentProgress', summary.assessment_completion === null ? '—' : `${summary.assessment_completion}%`);
+        setText(
+            'assessmentCounts',
+            summary.total_internships > 0
+                ? `${summary.assessed_internships} of ${summary.total_internships} internships assessed`
+                : 'No internship records yet'
+        );
+        setText('averageGrade', summary.average_grade === null ? '—' : Number(summary.average_grade).toFixed(2));
+
+        const progress = getElement('assessmentProgressBar');
+        const progressTrack = progress && progress.parentElement;
+        if (progress) progress.style.width = `${summary.assessment_completion || 0}%`;
+        if (progressTrack) {
+            progressTrack.setAttribute('aria-valuenow', String(summary.assessment_completion || 0));
+            progressTrack.setAttribute(
+                'aria-valuetext',
+                summary.assessment_completion === null ? 'No assessments yet' : `${summary.assessment_completion}% complete`
+            );
+        }
+    }
+
+    function renderNotifications(items, unreadCount) {
+        const dropdown = getElement('notifDropdown');
+        const emptyMessage = getElement('noNotifMsg');
+        const badge = getElement('notifBadge');
+        const detailPanel = getElement('notifDetailPanel');
+        const detailBody = getElement('detailBody');
+        if (!dropdown || !emptyMessage || !badge || !detailPanel || !detailBody) return;
+
+        dropdown.querySelectorAll('.notif-item').forEach((item) => item.remove());
+        emptyMessage.hidden = items.length > 0;
+        badge.hidden = unreadCount <= 0;
+        badge.textContent = String(unreadCount);
+
+        items.forEach((item) => {
+            const notification = document.createElement('button');
+            notification.type = 'button';
+            notification.className = 'notif-item';
+            notification.textContent = item.message || 'Notification';
+            notification.addEventListener('click', () => {
+                detailBody.replaceChildren();
+                const type = document.createElement('strong');
+                type.textContent = item.type || 'Notification';
+                const message = document.createElement('p');
+                message.textContent = item.message || '';
+                const created = document.createElement('time');
+                created.textContent = item.created_at || '';
+                detailBody.append(type, message, created);
+                detailPanel.hidden = false;
+            });
+            dropdown.insertBefore(notification, emptyMessage);
+        });
+    }
+
+    async function loadDashboard(eventRange = null) {
+        const errorMessage = getElement('dashboardError');
+        try {
+            const url = new URL('dashboard_api.php', window.location.href);
+            if (eventRange) {
+                url.searchParams.set('start_date', eventRange.start_date);
+                url.searchParams.set('end_date', eventRange.end_date);
+            }
+            const response = await fetch(url.toString(), { cache: 'no-store' });
+            const result = await response.json();
+            if (!response.ok || result.status !== 'success') {
+                throw new Error(result.message || 'Dashboard data could not be loaded.');
+            }
+
+            renderProfile(result.data.profile);
+            renderSummary(result.data.summary);
+            renderEvents(result.data.events, result.data.event_range);
+            renderCalendarRange(result.data.event_range);
+            renderNotifications(result.data.notifications, result.data.unread_count);
+            if (errorMessage) errorMessage.hidden = true;
+            return true;
+        } catch (error) {
+            console.error('Could not load Program Director dashboard:', error);
+            if (errorMessage) {
+                errorMessage.textContent = error.message || 'Dashboard data could not be loaded.';
+                errorMessage.hidden = false;
+            }
+            return false;
+        }
+    }
+
+    const menuToggle = getElement('menuToggle');
+    const sidebar = getElement('sidebar');
+    if (menuToggle && sidebar) {
+        menuToggle.addEventListener('click', () => sidebar.classList.toggle('expanded'));
+    }
+
+    const bellIcon = getElement('bellIcon');
+    const notifDropdown = getElement('notifDropdown');
+    const notifDetailPanel = getElement('notifDetailPanel');
+    if (bellIcon && notifDropdown) {
+        bellIcon.addEventListener('click', (event) => {
+            event.stopPropagation();
+            notifDropdown.classList.toggle('active');
+            if (!notifDropdown.classList.contains('active') && notifDetailPanel) {
+                notifDetailPanel.hidden = true;
+            }
+        });
+        notifDropdown.addEventListener('click', (event) => event.stopPropagation());
+        if (notifDetailPanel) notifDetailPanel.addEventListener('click', (event) => event.stopPropagation());
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest('.top-nav-right')) {
+                notifDropdown.classList.remove('active');
+                if (notifDetailPanel) notifDetailPanel.hidden = true;
+            }
+        });
+    }
+
+    const changeYearButton = getElement('changeYearBtn');
+    const yearDropdown = getElement('yearDropdown');
+    const startDateInput = getElement('acadStartDate');
+    const endDateInput = getElement('acadEndDate');
+    const applyYearButton = getElement('applyAcadYearBtn');
+    const clearYearButton = getElement('clearYearBtn');
+    const yearRangeError = getElement('yearRangeError');
+
+    function closeYearDropdown() {
+        if (!yearDropdown || !changeYearButton) return;
+        yearDropdown.classList.remove('active');
+        yearDropdown.hidden = true;
+        changeYearButton.setAttribute('aria-expanded', 'false');
+    }
+
+    if (changeYearButton && yearDropdown) {
+        changeYearButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const isOpen = !yearDropdown.hidden;
+            yearDropdown.hidden = isOpen;
+            yearDropdown.classList.toggle('active', !isOpen);
+            changeYearButton.setAttribute('aria-expanded', String(!isOpen));
+        });
+        yearDropdown.addEventListener('click', (event) => event.stopPropagation());
+        document.addEventListener('click', (event) => {
+            if (!event.target.closest('.pd-year-control')) closeYearDropdown();
+        });
+    }
+
+    if (applyYearButton && startDateInput && endDateInput) {
+        applyYearButton.addEventListener('click', async () => {
+            if (yearRangeError) yearRangeError.hidden = true;
+            if (!startDateInput.value || !endDateInput.value) {
+                if (yearRangeError) {
+                    yearRangeError.textContent = 'Select both a start date and an end date.';
+                    yearRangeError.hidden = false;
+                }
+                return;
+            }
+            if (startDateInput.value > endDateInput.value) {
+                if (yearRangeError) {
+                    yearRangeError.textContent = 'The end date must be on or after the start date.';
+                    yearRangeError.hidden = false;
+                }
+                return;
+            }
+
+            const originalText = applyYearButton.textContent;
+            applyYearButton.disabled = true;
+            applyYearButton.textContent = 'Loading...';
+            const loaded = await loadDashboard({
+                start_date: startDateInput.value,
+                end_date: endDateInput.value
+            });
+            applyYearButton.disabled = false;
+            applyYearButton.textContent = originalText;
+            if (loaded) closeYearDropdown();
+        });
+    }
+
+    if (clearYearButton && startDateInput && endDateInput) {
+        clearYearButton.addEventListener('click', async () => {
+            startDateInput.value = '';
+            endDateInput.value = '';
+            if (yearRangeError) yearRangeError.hidden = true;
+            const loaded = await loadDashboard();
+            if (loaded) closeYearDropdown();
+        });
+    }
+
+    const pageNames = {
+        '_index.php': 'Home',
+        'master_list.php': 'Master List',
+        'mapping.php': 'Rubrics & Outcomes',
+        'requirements.php': 'Progress'
+    };
+    const currentPath = window.location.pathname.split('/').pop() || '_index.php';
+    const lastVisitedLink = getElement('last-visited-link');
+    const previousPath = localStorage.getItem('currentPagePath');
+    if (previousPath && previousPath !== currentPath) {
+        localStorage.setItem('lastVisitedPath', previousPath);
+    }
+    localStorage.setItem('currentPagePath', currentPath);
+    const lastVisitedPath = localStorage.getItem('lastVisitedPath');
+    if (lastVisitedLink && lastVisitedPath && pageNames[lastVisitedPath] && lastVisitedPath !== currentPath) {
+        lastVisitedLink.href = lastVisitedPath;
+        lastVisitedLink.textContent = `Go to your last visited page: ${pageNames[lastVisitedPath]} ↩`;
+        lastVisitedLink.hidden = false;
+    }
+
+    updateClock();
+    window.setInterval(updateClock, 1000);
+    loadDashboard();
+})();
