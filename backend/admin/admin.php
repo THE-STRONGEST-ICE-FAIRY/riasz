@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="auth-pending">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Hidden until admin_scripts.js confirms an admin is signed in (fails closed if the script never runs) -->
+    <style>html.auth-pending body { visibility: hidden; }</style>
     <title>RIAS Admin</title>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="datatable.js" defer></script>
@@ -74,31 +76,20 @@
 
     <main id="mainContent">
         <section id="dashboard" class="active">
-            <h1>Dashboard Overview</h1>
-			
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <p class="stat-label">Total Revenue</p>
-                    <h3 class="stat-value">$54,230</h3>
-                    <p class="stat-trend trend-up">
-                        <i data-lucide="trending-up" style="width: 16px; height: 16px;"></i> +12.5% vs last month
-                    </p>
-                </div>
-                <div class="stat-card">
-                    <p class="stat-label">Active Users</p>
-                    <h3 class="stat-value">1,284</h3>
-                    <p class="stat-trend trend-blue">
-                        <i data-lucide="user-check" style="width: 16px; height: 16px;"></i> 48 currently online
-                    </p>
-                </div>
-                <div class="stat-card">
-                    <p class="stat-label">Project Completion</p>
-                    <h3 class="stat-value">87%</h3>
-                    <div class="progress-bar-bg">
-                        <div class="progress-bar-fill" style="width: 87%"></div>
-                    </div>
-                </div>
+            <div class="page-head"><h1>Dashboard Overview</h1><button class="btn btn-outline" type="button" onclick="loadAdminDashboard()">Refresh</button></div>
+            <p class="system-muted">A live summary of RIAS records and recent system activity.</p>
+            <div class="stats-grid admin-overview-grid">
+                <div class="stat-card"><p class="stat-label">Active users</p><h3 class="stat-value" id="dashUsers">—</h3><p class="stat-sub">Non-archived accounts</p></div>
+                <div class="stat-card"><p class="stat-label">Interns</p><h3 class="stat-value" id="dashInterns">—</h3><p class="stat-sub">Registered intern profiles</p></div>
+                <div class="stat-card"><p class="stat-label">Active internships</p><h3 class="stat-value" id="dashInternships">—</h3><p class="stat-sub">No end date or end date not passed</p></div>
+                <div class="stat-card"><p class="stat-label">Schools / Programs</p><h3 class="stat-value" id="dashSchoolsPrograms">—</h3><p class="stat-sub">Configured academic structure</p></div>
+                <div class="stat-card"><p class="stat-label">Archived users</p><h3 class="stat-value" id="dashArchived">—</h3><p class="stat-sub">Accounts retained in the system</p></div>
             </div>
+            <div class="dash-grid admin-dash-panels">
+                <div class="panel"><div class="panel-head"><h3>Users by role</h3></div><div id="dashRoles" class="admin-data-list">Loading…</div></div>
+                <div class="panel"><div class="panel-head"><h3>Recently created accounts</h3><button class="btn btn-outline btn-sm" type="button" onclick="showPage('masterlist')">Open Masterlist</button></div><div id="dashRecentUsers" class="admin-data-list">Loading…</div></div>
+            </div>
+            <div class="panel"><div class="panel-head"><h3>Recent activity</h3><button class="btn btn-outline btn-sm" type="button" onclick="showPage('log-activity')">View all activity</button></div><div id="dashRecentLogs" class="admin-data-list">Loading…</div></div>
         </section>
 
         <section id="masterlist">
@@ -259,29 +250,24 @@
             </div>
         </section>
 
-        <!-- Database Section -->
+        <!-- System / Data and Maintenance -->
         <section id="database">
-            <h1>Resource Database</h1>
-            <div style="background: white; padding: 32px; border-radius: 12px; border: 1px solid #e5e7eb; height: 384px; display: flex; align-items: center; justify-content: center;">
-                <div style="text-align: center;">
-                    <i data-lucide="database" style="width: 64px; height: 64px; color: #e5e7eb; margin-bottom: 16px;"></i>
-                    <p style="color: #6b7280;">Central database management system loading...</p>
-                </div>
+            <div class="page-head"><h1>System &amp; Data Maintenance</h1><button class="btn btn-outline" type="button" onclick="loadSystemOverview()">Refresh overview</button></div>
+            <div class="system-card-grid">
+                <article class="panel system-card"><div class="panel-head"><h3>Database backup</h3><i data-lucide="download"></i></div><p>Generate and download a complete SQL backup of the current database, including table structures and records.</p><button class="btn btn-primary" id="downloadBackupBtn" type="button" onclick="downloadDatabaseBackup()">Download SQL backup</button><p class="system-muted" id="backupStatus">A backup is generated when requested; no backup history is stored.</p></article>
+                <article class="panel system-card"><div class="panel-head"><h3>Housekeeping</h3><i data-lucide="trash-2"></i></div><p>Preview expired password resets, expired one-time passwords, and rate-limit entries older than 30 days before removing them.</p><button class="btn btn-outline" type="button" onclick="previewSystemCleanup()">Preview cleanup</button><div id="cleanupPreview" class="system-result"></div></article>
+                <article class="panel system-card"><div class="panel-head"><h3>Account security</h3><i data-lucide="shield-check"></i></div><p>Revoke all outstanding password-reset links or clear stored rate-limit entries. These actions cannot be undone.</p><div class="system-button-row"><button class="btn btn-outline" type="button" onclick="revokeResetLinks()">Revoke reset links</button><button class="btn btn-outline" type="button" onclick="clearRateLimits()">Clear rate limits</button></div></article>
             </div>
+            <div class="panel system-health-panel"><div class="panel-head"><h3>Data health check</h3><button class="btn btn-outline btn-sm" type="button" onclick="loadDataHealth()">Run checks</button></div><p class="system-muted">Read-only checks for missing role assignments, missing directors, duplicate given IDs, and interns without internship records.</p><div id="dataHealthResults">Run the checks to inspect potential data issues.</div></div>
+            <div class="panel"><div class="panel-head"><h3>Database overview</h3><div class="system-muted" id="dbOverviewSummary">Loading…</div></div><div id="dbTableOverview">Loading table information…</div></div>
         </section>
 
         <!-- Log Activity Section -->
         <section id="log-activity">
-            <h1>Activity Logs</h1>
-            <div style="max-width: 100%; background: white; border-radius: 12px; border: 1px solid #e5e7eb; padding: 24px;">
-                <div style="border-left: 2px solid #e5e7eb; padding-left: 20px; margin-left: 10px;">
-                    <div style="position: relative; margin-bottom: 24px;">
-                        <div style="position: absolute; left: -27px; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--header-bg);"></div>
-                        <p style="font-weight: 600; font-size: 14px;">System backup completed</p>
-                        <p style="font-size: 12px; color: #6b7280;">2 hours ago &bull; Server #1</p>
-                    </div>
-                </div>
-            </div>
+            <div class="page-head"><h1>Activity Logs</h1><button class="btn btn-outline" type="button" onclick="loadActivityLogs()">Refresh</button></div>
+            <p class="system-muted">Audit records from the existing userlogs table, newest first.</p>
+            <div class="panel log-filter-panel"><div class="log-filter-row"><input type="search" id="activitySearch" placeholder="Search user, event, IP address, or details"><input type="text" id="activityType" placeholder="Filter event type"><button class="btn btn-primary" type="button" onclick="loadActivityLogs(1)">Search</button><button class="btn btn-outline" type="button" onclick="resetActivityFilters()">Clear</button></div></div>
+            <div class="panel"><div id="activityLogTable">Loading activity…</div><div class="log-pagination"><span id="activityLogCount"></span><div><button class="btn btn-outline btn-sm" id="activityPrev" type="button" onclick="changeActivityPage(-1)">Previous</button><button class="btn btn-outline btn-sm" id="activityNext" type="button" onclick="changeActivityPage(1)">Next</button></div></div></div>
         </section>
 
     </main>
@@ -387,6 +373,7 @@
                         <option value="officer">Officer</option>
                         <option value="program">Program Director</option>
                         <option value="executive">Executive Director</option>
+                        <option value="admin">Admin (full access)</option>
                     </select>
 
                     <div id="schoolDropdownContainer" style="display: none;">

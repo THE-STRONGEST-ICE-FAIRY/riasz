@@ -3,8 +3,7 @@ $debug = true;
 ini_set('display_errors', $debug ? 1 : 0);
 error_reporting(E_ALL);
 
-require '../../utilities/database/database.php';
-$conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -153,6 +152,7 @@ try {
             $count++;
         }
         $conn->commit();
+        admin_log($conn, (int) $ADMIN['user_id'], 'admin:bulk_create_users', ['count' => $count]);
         echo json_encode(['success' => true, 'message' => "Successfully added $count user(s)."]);
     } else {
         fail('Unknown bulk mode.');

@@ -1,6 +1,6 @@
 <?php
 
-require '../../utilities/database/database.php';
+require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -37,6 +37,7 @@ try {
             'email'      => (string)$row['user_email'],
             'role'       => (string)($row['user_role'] ?? ''),
             'archived'   => !empty($row['user_is_archived']),
+            'is_self'    => ((int)$id === (int)$ADMIN['user_id']),
             'created'    => $row['user_date_created'],
             'given_id'   => $row['schooluser_given_id'],
             'school'     => $row['school_name'],

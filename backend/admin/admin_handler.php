@@ -4,9 +4,7 @@ $debug = true;
 ini_set('display_errors', $debug ? 1 : 0);
 error_reporting(E_ALL);
 
-require '../../utilities/database/database.php';
-
-$conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
 
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
@@ -26,6 +24,12 @@ function fail($message, $code = 400) {
 
 try {
     switch ($action) {
+
+        case 'whoami':
+            // Reaching this line already proves the caller is an active admin (see require_admin.php).
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'success', 'user' => ['id' => (int)$ADMIN['user_id'], 'email' => $ADMIN['user_email']]]);
+            break;
 
         case 'get_schools':
             header('Content-Type: application/json');

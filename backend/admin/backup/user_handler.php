@@ -4,9 +4,8 @@ $debug = true;
 ini_set('display_errors', $debug ? 1 : 0);
 error_reporting(E_ALL);
 
-require '../../utilities/database/database.php';
-
-$conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
+$ADMIN_ID = (int) $ADMIN['user_id'];
 
 header('Content-Type: text/plain; charset=utf-8');
 
@@ -30,6 +29,27 @@ function idsFromPost() {
     return $ids;
 }
 
+/** Which of $ids are admin accounts (active or archived). */
+function adminIdsAmong(PDO $conn, array $ids) {
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $st = $conn->prepare("SELECT user_id FROM users WHERE user_role = 'admin' AND user_id IN ($ph)");
+    $st->execute($ids);
+    return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** You can't remove yourself, and the system must always keep at least one active admin. */
+function guardAdminRemoval(PDO $conn, array $ids, $actorId, $verb) {
+    if (in_array($actorId, $ids, true)) {
+        fail("You can't $verb your own account.", 409);
+    }
+    $ph = implode(',', array_fill(0, count($ids), '?'));
+    $st = $conn->prepare("SELECT COUNT(*) FROM users WHERE user_role = 'admin' AND user_is_archived = 0 AND user_id NOT IN ($ph)");
+    $st->execute($ids);
+    if ((int) $st->fetchColumn() < 1) {
+        fail('There must always be at least one active admin.', 409);
+    }
+}
+
 $action = $_POST['action'] ?? '';
 
 try {
@@ -39,14 +59,20 @@ try {
         case 'restore_users':
             $ids = idsFromPost();
             $flag = $action === 'archive_users' ? 1 : 0;
+            if ($flag) guardAdminRemoval($conn, $ids, $ADMIN_ID, 'archive');
             $ph = implode(',', array_fill(0, count($ids), '?'));
             $stmt = $conn->prepare("UPDATE users SET user_is_archived = ? WHERE user_id IN ($ph)");
             $stmt->execute(array_merge([$flag], $ids));
+            admin_log($conn, $ADMIN_ID, 'admin:' . $action, ['ids' => $ids]);
             echo count($ids) . ($flag ? ' user(s) archived.' : ' user(s) restored.');
             break;
 
         case 'delete_users':
             $ids = idsFromPost();
+            guardAdminRemoval($conn, $ids, $ADMIN_ID, 'delete');
+            if (adminIdsAmong($conn, $ids)) {
+                fail("Admin accounts can't be deleted. Archive them instead so the history is kept.", 409);
+            }
             $conn->beginTransaction();
             try {
                 foreach ($ids as $uid) {
@@ -66,6 +92,7 @@ try {
                 $conn->rollBack();
                 throw $e;
             }
+            admin_log($conn, $ADMIN_ID, 'admin:delete_users', ['ids' => $ids]);
             echo count($ids) . ' user(s) deleted.';
             break;
 
@@ -78,8 +105,18 @@ try {
             if ($id <= 0 || $first === '' || $last === '') fail('Please fill in all fields.');
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email address.');
 
+            // Admin accounts can only be changed by their owner (otherwise one admin could take over another's login).
+            $targetIsAdmin = in_array($id, adminIdsAmong($conn, [$id]), true);
+            if ($targetIsAdmin) {
+                if ($id !== $ADMIN_ID) fail('An admin account can only be edited by that admin.', 409);
+                if (!email_domain_allowed(strtolower($email))) {
+                    fail('Admin emails must use ' . allowed_domains_text() . ', otherwise they cannot sign in.');
+                }
+            }
+
             $stmt = $conn->prepare("UPDATE users SET user_first_name = ?, user_last_name = ?, user_email = ? WHERE user_id = ?");
             $stmt->execute([$first, $last, $email, $id]);
+            admin_log($conn, $ADMIN_ID, 'admin:edit_user', ['user_id' => $id]);
             echo 'User updated.';
             break;
 
