@@ -9,10 +9,52 @@
 // ---------------------------------------------------------------------------
 const APP_DEBUG = false;                 // true = show PHP errors (development only)
 $configuredBaseUrl = getenv('RIAS_BASE_URL');
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (isset($_SERVER['SERVER_PORT']) && (string) $_SERVER['SERVER_PORT'] === '443');
+$serverPort = isset($_SERVER['SERVER_PORT'])
+    ? (int) $_SERVER['SERVER_PORT']
+    : ($isHttps ? 443 : 80);
+$scriptName = str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+$projectBasePath = '';
+foreach ([
+    '/backend/login/handler.php',
+    '/backend/login/login.php',
+    '/backend/login/reset.php',
+    '/pages/login/login.php',
+] as $entryPoint) {
+    if (substr($scriptName, -strlen($entryPoint)) === $entryPoint) {
+        $projectBasePath = substr($scriptName, 0, -strlen($entryPoint));
+        break;
+    }
+}
+
+$requestHost = (string) ($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost');
+$parsedHost = parse_url('http://' . $requestHost);
+$hostName = is_array($parsedHost) ? ($parsedHost['host'] ?? '') : '';
+$validatedHostName = trim($hostName, '[]');
+$validHostName = $validatedHostName !== ''
+    && (filter_var($validatedHostName, FILTER_VALIDATE_IP) !== false
+        || filter_var($validatedHostName, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false);
+$validHost = $validHostName
+    && !isset($parsedHost['user'])
+    && !isset($parsedHost['pass'])
+    && !isset($parsedHost['path'])
+    && !isset($parsedHost['query'])
+    && !isset($parsedHost['fragment'])
+    && (!isset($parsedHost['port']) || ($parsedHost['port'] >= 1 && $parsedHost['port'] <= 65535));
+if (!$validHost) {
+    $requestHost = 'localhost';
+    if (!in_array($serverPort, [80, 443], true)) {
+        $requestHost .= ':' . $serverPort;
+    }
+}
+
+$defaultBaseUrl = ($isHttps ? 'https' : 'http') . '://' . $requestHost
+    . rtrim($projectBasePath, '/');
 define(
     'BASE_URL',
-    rtrim($configuredBaseUrl !== false && $configuredBaseUrl !== '' ? $configuredBaseUrl : 'http://localhost:8000', '/')
-); // Override RIAS_BASE_URL when deploying outside the local PHP server.
+    rtrim($configuredBaseUrl !== false && $configuredBaseUrl !== '' ? $configuredBaseUrl : $defaultBaseUrl, '/')
+); // Set RIAS_BASE_URL for a fixed public URL or reverse-proxy deployment.
 const LOGIN_PATH = '/backend/login';     // URL path of this folder, NO trailing slash.
 
 define('DB_FILE',    __DIR__ . '/../../../utilities/database/database.php'); // must define $conn (PDO)
@@ -39,7 +81,7 @@ const ALLOWED_EMAIL_DOMAINS = ['@student.apc.edu.ph', '@apc.edu.ph'];
 const ROLE_REDIRECTS = [
     'admin'     => '../admin/admin.php',
     'officer'   => '../officer/officer.php',
-    'executive' => '../executive/executive.php',
+    'executive' => '../../pages/executive/_index.php',
     'program'   => '../Programdi/_index.php',
     'intern'    => '../intern/intern.php',
 ];

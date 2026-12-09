@@ -566,7 +566,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateModalPosition();
   
     if (savedEmailCooldownEnd && savedEmailCooldownEnd > now && email) {
-      renderOtpVerificationUI();
+      renderOtpVerificationUI(email);
     } else {
       renderEmailInputUI();
     }
@@ -593,7 +593,7 @@ document.addEventListener('DOMContentLoaded', () => {
   
       const savedCooldownEnd = parseInt(sessionStorage.getItem('otpCooldownEnd'));
       if (savedCooldownEnd && savedCooldownEnd > now) {
-        activateOtpCooldown(savedCooldownEnd);
+        activateOtpCooldown(savedCooldownEnd, email);
       }
   
       modalContent.querySelector('#otp-form').addEventListener('submit', (e) => {
@@ -640,7 +640,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <label for="otp-code">Enter OTP</label>
             <div class="input-wrapper">
               <input type="text" id="otp-code" required />
-              <img src="../../assets/lock_icon.png" class="input-icon" />
+              <img src="../../assets/lock_icon.svg" alt="" aria-hidden="true" class="input-icon" />
             </div>
             <span class="error otp-code-error"></span>
           </div>
@@ -771,7 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
             errorMsg.textContent = 'Invalid OTP.';
             if (--failedOtpAttempts <= 0) {
               errorMsg.textContent = 'Too many failed attempts.';
-              startOtpCooldown();
+              startOtpCooldown(email);
             }
           }
         }).catch(console.error);
@@ -799,16 +799,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }, 1000);
     }
   
-    function startOtpCooldown() {
+    function startOtpCooldown(email) {
       const end = Math.floor(Date.now() / 1000) + 300;
       sessionStorage.setItem('otpCooldownEnd', end);
       sessionStorage.removeItem('otpEmailCooldownEnd');
   
-      activateOtpCooldown(end);
+      activateOtpCooldown(end, email);
     }
   
-    function activateOtpCooldown(cooldownEndTime) {
-      renderOtpVerificationUI();
+    function activateOtpCooldown(cooldownEndTime, email) {
+      renderOtpVerificationUI(email);
       otpCooldown = true;
       const interval = setInterval(() => {
         const now = Math.floor(Date.now() / 1000);
@@ -863,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const cooldownEnd = Math.floor(Date.now() / 1000) + 300;
         sessionStorage.setItem('otpEmailCooldownEnd', cooldownEnd);
         activateEmailCooldownTimer(verifyBtn, cooldownEnd);
-        renderOtpVerificationUI();
+        renderOtpVerificationUI(email);
       }).catch(console.error);
     }
   }

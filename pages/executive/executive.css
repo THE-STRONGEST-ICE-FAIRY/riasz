@@ -1,0 +1,431 @@
+.executive-dashboard .exd-reporting-year {
+    display: grid;
+    min-width: 180px;
+    gap: 7px;
+    padding-top: 20px;
+}
+
+.executive-dashboard .exd-reporting-year label {
+    color: #687386;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.executive-dashboard .exd-overview-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(250px, 0.8fr);
+}
+
+.executive-dashboard .exd-program-panel {
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.executive-dashboard .exd-program-panel .panel-header,
+.executive-dashboard .exd-intern-panel .panel-header {
+    align-items: flex-start;
+    gap: 20px;
+}
+
+.executive-dashboard .exd-table {
+    min-width: 700px;
+}
+
+.executive-dashboard .exd-table th,
+.executive-dashboard .exd-table td {
+    padding: 13px 15px;
+    vertical-align: middle;
+}
+
+.executive-dashboard .exd-table th {
+    background: #fafbfc;
+    color: #687386;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.executive-dashboard .exd-table tbody tr:nth-child(n) td {
+    background: #fff;
+}
+
+.executive-dashboard .exd-table tbody tr + tr td {
+    border-top: 1px solid #edf0f4;
+}
+
+.executive-dashboard .exd-program-link {
+    padding: 0;
+    color: #29429c;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.executive-dashboard .exd-program-link:hover {
+    color: #1e3b99;
+}
+
+.executive-dashboard .exd-status-mark {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+}
+
+.executive-dashboard .exd-status-mark--deployed { background: #27bda1; }
+.executive-dashboard .exd-status-mark--waiting { background: #2e96ff; }
+.executive-dashboard .exd-status-mark--placement { background: #ff8a8a; }
+.executive-dashboard .exd-status-mark--other { background: #9aa2ad; }
+
+.executive-dashboard .exd-insights-grid {
+    margin-top: 20px;
+}
+
+.executive-dashboard .exd-intern-panel {
+    margin-top: 20px;
+}
+
+.executive-dashboard .exd-intern-filters {
+    display: flex;
+    width: min(100%, 440px);
+    gap: 10px;
+}
+
+.executive-dashboard .exd-intern-filters > * {
+    min-width: 0;
+}
+
+.executive-dashboard .exd-intern-filters .select-box {
+    flex: 1;
+}
+
+.executive-dashboard .exd-intern-filters .input-box {
+    flex: 1.3;
+    padding: 10px 12px;
+}
+
+.executive-dashboard .exd-panel-footer {
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    color: #687386;
+}
+
+.executive-dashboard .exd-empty-cell {
+    color: #687386 !important;
+    text-align: center !important;
+}
+
+.executive-dashboard .exd-status-text {
+    display: inline-block;
+    padding: 4px 8px;
+    border: 1px solid #e1e5eb;
+    border-radius: 4px;
+    color: #3c4658;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.executive-dashboard .exd-status-text--positive {
+    border-color: #b7e5d9;
+    background: #f0faf6;
+    color: #17684f;
+}
+
+.executive-dashboard .exd-status-text--attention {
+    border-color: #f0d7a8;
+    background: #fff9ed;
+    color: #80570e;
+}
+
+.executive-dashboard .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.executive-dashboard .sidebar .nav-item:not(#menuToggle) {
+    width: 100%;
+    text-align: left;
+    text-decoration: none;
+}
+
+.executive-dashboard #menuToggle {
+    width: 100%;
+    font-family: inherit;
+    font-size: inherit;
+    text-align: left;
+}
+
+.executive-dashboard .exd-masterlist-year {
+    display: grid;
+    min-width: 180px;
+    gap: 7px;
+}
+
+.executive-dashboard .exd-masterlist-header-right {
+    display: flex;
+    align-items: flex-end;
+    gap: 18px;
+}
+
+.executive-dashboard .exd-masterlist-header-right .header-links {
+    flex-direction: column;
+    gap: 8px;
+}
+
+.executive-dashboard .exd-masterlist-year label {
+    color: #687386;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.executive-dashboard .exd-masterlist-panel-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+    padding-bottom: 0;
+}
+
+.executive-dashboard .exd-masterlist-controls {
+    align-items: stretch;
+}
+
+.executive-dashboard .exd-masterlist-controls .select-box {
+    flex: 0 1 210px;
+}
+
+.executive-dashboard .exd-masterlist-controls .filter-btn {
+    min-height: 42px;
+    white-space: nowrap;
+}
+
+.executive-dashboard .exd-masterlist-controls .filter-btn svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.executive-dashboard .exd-masterlist-tabs {
+    margin: 0;
+}
+
+.executive-dashboard .exd-master-table {
+    min-width: 850px;
+}
+
+.executive-dashboard .exd-master-table th:last-child,
+.executive-dashboard .exd-master-table td:last-child {
+    width: 110px;
+    text-align: center;
+}
+
+.executive-dashboard .exd-master-table .view-info-btn {
+    padding: 5px 10px;
+    border: 1px solid #bbdefb;
+    border-radius: 4px;
+    background: #e3f2fd;
+    color: #1e88e5;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.executive-dashboard .exd-master-table .view-info-btn:hover {
+    background: #d7ecfb;
+}
+
+.executive-dashboard .exd-master-status {
+    font-weight: 600;
+}
+
+.executive-dashboard .exd-master-status--positive { color: #27bda1; }
+.executive-dashboard .exd-master-status--attention { color: #2e96ff; }
+.executive-dashboard .exd-master-status--negative { color: #ff8a8a; }
+.executive-dashboard .exd-master-status--neutral { color: #687386; }
+
+.executive-dashboard .exd-master-info-modal {
+    max-width: 450px;
+}
+
+.executive-dashboard .exd-master-info-modal h2 {
+    margin-bottom: 0;
+    color: #1e3b99;
+    font-size: 20px;
+    font-weight: 500;
+}
+
+.executive-dashboard .exd-master-info-subtitle {
+    margin-top: -8px;
+    color: #666;
+    font-size: 13px;
+}
+
+.executive-dashboard .exd-master-info-grid {
+    display: grid;
+    gap: 0;
+}
+
+.executive-dashboard .exd-master-info-grid > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.executive-dashboard .exd-master-info-grid dt {
+    color: #555;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.executive-dashboard .exd-master-info-grid dd {
+    color: #333;
+    font-size: 13px;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.executive-dashboard .exd-page[hidden] {
+    display: none !important;
+}
+
+.executive-dashboard .exd-page .dashboard-error {
+    margin-bottom: 20px;
+}
+
+.executive-dashboard .exd-rubric-grid {
+    display: grid;
+    grid-template-columns: minmax(230px, 0.8fr) minmax(0, 1.7fr);
+    gap: 20px;
+    padding: 0 20px 20px;
+}
+
+.executive-dashboard .exd-rubric-section {
+    min-width: 0;
+    padding: 18px;
+    border: 1px solid #e8ebf0;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.executive-dashboard .exd-rubric-section h2 {
+    margin-bottom: 14px;
+    color: #202b40;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.executive-dashboard .exd-outcome-list,
+.executive-dashboard .exd-course-outcome ul {
+    padding-left: 20px;
+    color: #3c4658;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.executive-dashboard .exd-outcome-list li + li,
+.executive-dashboard .exd-course-outcome li + li {
+    margin-top: 9px;
+}
+
+.executive-dashboard .exd-course-outcome {
+    padding: 15px 0;
+    border-top: 1px solid #edf0f4;
+}
+
+.executive-dashboard .exd-course-outcome:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.executive-dashboard .exd-course-outcome h3 {
+    margin-bottom: 6px;
+    color: #29429c;
+    font-size: 13px;
+}
+
+.executive-dashboard .exd-course-outcome h4 {
+    margin: 14px 0 6px;
+    color: #4b5565;
+    font-size: 12px;
+}
+
+.executive-dashboard .exd-course-outcome p {
+    color: #3c4658;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.executive-dashboard .exd-course-outcome .exd-muted {
+    color: #687386;
+}
+
+.executive-dashboard .exd-profile-page {
+    max-width: 620px;
+    margin-right: auto;
+    margin-left: auto;
+}
+
+@media screen and (max-width: 960px) {
+    .executive-dashboard .exd-overview-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .executive-dashboard .exd-rubric-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media screen and (max-width: 720px) {
+    .executive-dashboard .exd-reporting-year {
+        width: 100%;
+        padding-top: 0;
+    }
+
+    .executive-dashboard .exd-program-panel .panel-header,
+    .executive-dashboard .exd-intern-panel .panel-header {
+        flex-direction: column;
+    }
+
+    .executive-dashboard .exd-intern-filters {
+        width: 100%;
+        flex-direction: column;
+    }
+
+    .executive-dashboard .exd-masterlist-page-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .executive-dashboard .exd-masterlist-year {
+        width: 100%;
+    }
+
+    .executive-dashboard .exd-masterlist-header-right {
+        width: 100%;
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .executive-dashboard .exd-masterlist-controls {
+        flex-direction: column;
+    }
+
+    .executive-dashboard .exd-masterlist-controls .select-box {
+        flex-basis: auto;
+        width: 100%;
+    }
+
+    .executive-dashboard .exd-masterlist-controls .filter-btn {
+        justify-content: center;
+        padding: 12px;
+    }
+}

@@ -106,7 +106,7 @@ try {
             SELECT *
             FROM onetimepasswords
             WHERE schooluser_id = ?
-            ORDER BY otp_date_created DESC
+            ORDER BY otp_date_created DESC, otp_id DESC
             LIMIT 1
         ");
 

@@ -227,7 +227,7 @@ $csrf = csrf_token();
         <div class="input-wrapper">
           <input type="text" id="otp-code" name="otp" inputmode="numeric" pattern="[0-9]*" maxlength="6"
                  autocomplete="one-time-code" placeholder="6-digit code" required>
-          <img src="../../assets/lock_icon.png" alt="" class="input-icon">
+          <img src="../../assets/lock_icon.svg" alt="" aria-hidden="true" class="input-icon">
         </div>
         <span class="error" data-error="otp" aria-live="polite"></span>
       </div>
