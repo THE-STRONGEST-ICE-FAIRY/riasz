@@ -77,5 +77,24 @@ try {
   if($action==='revoke_resets')$n=$conn->exec('DELETE FROM passwordresets WHERE passreset_is_used=0');else $n=$conn->exec('DELETE FROM ratelimits');
   sys_log($conn,$adminId,$action,['deleted'=>$n]);sys_json(['status'=>'success','deleted'=>$n]);
  }
+ if ($action === 'table_rows') {
+  // Read-only preview of one table (first 50 rows). The name must be an existing base table; secret-looking columns are masked.
+  $table=(string)($_GET['table'] ?? $_POST['table'] ?? '');
+  $known=$conn->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE='BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
+  if (!in_array($table,$known,true)) sys_fail('Unknown table.',404);
+  $colStmt=$conn->prepare('SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION');
+  $colStmt->execute([$table]);
+  $columns=$colStmt->fetchAll(PDO::FETCH_COLUMN);
+  $rows=$conn->query('SELECT * FROM `'.str_replace('`','``',$table).'` LIMIT 50')->fetchAll(PDO::FETCH_ASSOC);
+  $secret='/password|passwd|token|secret|hash|otp_code/i';
+  foreach($rows as &$row){ foreach($row as $col=>$val){
+    if($val===null) continue;
+    if(preg_match($secret,(string)$col)){ $row[$col]='••••••'; continue; }
+    $val=(string)$val;
+    if(!mb_check_encoding($val,'UTF-8')){ $row[$col]='[binary]'; continue; }
+    $row[$col]=mb_strlen($val)>200 ? mb_substr($val,0,200).'…' : $val;
+  } } unset($row);
+  sys_json(['status'=>'success','table'=>$table,'columns'=>$columns,'rows'=>$rows,'limit'=>50]);
+ }
  sys_fail('Unknown action.',404);
 } catch(Throwable $e) { if($conn->inTransaction())$conn->rollBack();error_log('[RIAS admin_system] '.$e->getMessage());sys_fail('System request failed. Check the PHP error log for details.',500); }

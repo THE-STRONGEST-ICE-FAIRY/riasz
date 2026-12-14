@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 // Environment
 // ---------------------------------------------------------------------------
-const APP_DEBUG = false;                 // true = show PHP errors (development only)
+const APP_DEBUG = true;                 // true = show PHP errors (development only)
 $configuredBaseUrl = getenv('RIAS_BASE_URL');
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (isset($_SERVER['SERVER_PORT']) && (string) $_SERVER['SERVER_PORT'] === '443');
@@ -31,7 +31,7 @@ foreach ([
 $requestHost = (string) ($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost');
 $parsedHost = parse_url('http://' . $requestHost);
 $hostName = is_array($parsedHost) ? ($parsedHost['host'] ?? '') : '';
-$validatedHostName = trim($hostName, '[]');
+$validatedHostName = trim($hostName, '[]');executive
 $validHostName = $validatedHostName !== ''
     && (filter_var($validatedHostName, FILTER_VALIDATE_IP) !== false
         || filter_var($validatedHostName, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) !== false);
@@ -81,7 +81,7 @@ const ALLOWED_EMAIL_DOMAINS = ['@student.apc.edu.ph', '@apc.edu.ph'];
 const ROLE_REDIRECTS = [
     'admin'     => '../admin/admin.php',
     'officer'   => '../officer/officer.php',
-    'executive' => '../../pages/executive/_index.php',
+    'executive' => '../../pages/ExecDi/_index.php',
     'program'   => '../Programdi/_index.php',
     'intern'    => '../intern/intern.php',
 ];

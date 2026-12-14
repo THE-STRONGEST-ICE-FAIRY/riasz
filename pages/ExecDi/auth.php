@@ -15,7 +15,7 @@ function requireExecutiveDirector($jsonResponse = false)
     if ($jsonResponse) {
         header('Content-Type: application/json; charset=utf-8');
         http_response_code(403);
-        echo json_encode(['status' => 'error', 'message' => 'Please sign in as an executive director.']);
+        echo json_encode(['status' => 'error', 'message' => 'Please sign in as a executive director.']);
     } else {
         header('Location: ../login/login.php');
     }

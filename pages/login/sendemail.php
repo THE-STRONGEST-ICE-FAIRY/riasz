@@ -69,8 +69,9 @@ try {
 
     $mail->isSMTP();
     $mail->Host = '127.0.0.1';
-    $mail->Port = 1025;
+    $mail->Port = 1026;
     $mail->SMTPAuth = false;
+    $mail->SMTPAutoTLS = false;
 
     $mail->setFrom('no-reply@system.local', 'OTP System');
     $mail->addAddress($email);

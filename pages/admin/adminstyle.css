@@ -565,3 +565,19 @@ button {
     letter-spacing: 0.5px;
     text-transform: uppercase;
 }
+
+
+/* --- Account menu (log out) --- */
+.profile-menu { position: relative; }
+.profile-circle { display: block; list-style: none; cursor: pointer; }
+.profile-circle::-webkit-details-marker { display: none; }
+.profile-circle::marker { content: ''; }
+.profile-menu .profile-panel {
+    position: absolute; top: 48px; right: 0; min-width: 140px; padding: 8px;
+    background: white; border: 1px solid #e5e7eb; border-radius: 8px;
+    box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -2px rgba(0,0,0,.05); z-index: 100;
+}
+.profile-menu:not([open]) .profile-panel { display: none; }
+.profile-menu[open] .profile-panel { display: block; }
+.logout-menu-item { display: block; padding: 10px 16px; border-radius: 6px; color: #ef4444; font-size: 14px; font-weight: 600; text-decoration: none; }
+.logout-menu-item:hover { background-color: #fef2f2; }

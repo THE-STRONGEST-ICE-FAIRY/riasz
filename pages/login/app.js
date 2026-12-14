@@ -298,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
 				redirectPath = '../admin/_index.php';
 				break;
 			case 'executive':
-				redirectPath = '../executive/_index.php';
+				redirectPath = '../ExecDi/_index.php';
 				break;
 			case 'program':
 				redirectPath = '../Programdi/_index.php';
@@ -393,7 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
               break;
             case 'executive director':
             case 'executive':
-              redirectPath = '../executive/_index.php';
+              redirectPath = '../ExecDi/_index.php';
               break;
             case 'program director':
             case 'program':
@@ -722,7 +722,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     break;
                   case 'executive director':
                   case 'executive':
-                    redirectPath = '../executive/_index.php';
+                    redirectPath = '../ExecDi/_index.php';
                     break;
                   case 'program director':
                   case 'program':

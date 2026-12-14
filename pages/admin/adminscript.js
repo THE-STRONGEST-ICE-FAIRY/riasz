@@ -42,20 +42,6 @@ const notifDetailPanel = document.getElementById('notifDetailPanel');
 const detailBody = document.getElementById('detailBody');
 let unreadCount = 0;
 
-bellIcon.addEventListener('click', (e) => {
-    e.stopPropagation();
-    notifDropdown.classList.toggle('active');
-    
-    if (notifDropdown.classList.contains('active')) {
-        if (notifBadge) {
-            notifBadge.style.display = 'none';
-            unreadCount = 0;
-        }
-    } else {
-        if (notifDetailPanel) notifDetailPanel.style.display = 'none';
-    }
-});
-
 notifDropdown.addEventListener('click', (e) => e.stopPropagation());
 if (notifDetailPanel) notifDetailPanel.addEventListener('click', (e) => e.stopPropagation());
 

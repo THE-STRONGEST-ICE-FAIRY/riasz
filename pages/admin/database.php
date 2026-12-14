@@ -1,25 +1,3 @@
-<?php
-// Database Connection Settings (Update these for your XAMPP environment)
-$host = 'localhost';
-$dbname = 'aeerr'; // <-- Change this to your actual database name
-$user = 'root';
-$pass = '';
-
-$tables = [];
-$db_error = '';
-
-try {
-    // Create a PDO instance (connect to the database)
-    $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8", $user, $pass);
-    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-    
-    // Fetch all table names dynamically
-    $stmt = $pdo->query("SHOW TABLES");
-    $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
-} catch (PDOException $e) {
-    $db_error = $e->getMessage();
-}
-?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -30,6 +8,7 @@ try {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="adminstyle.css">
+    <link rel="stylesheet" href="admin_app.css">
 </head>
 <body>
     <header class="top-nav">
@@ -41,8 +20,22 @@ try {
             <span class="role-text">ADMIN</span>
             <div class="bell-wrapper">
                 <svg class="nav-icon" id="bellIcon" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                <span id="notifBadge" class="notif-badge" style="display: none;">0</span>
             </div>
-            <div class="profile-circle"></div>
+            <div class="notification-dropdown" id="notifDropdown">
+                <div class="notif-header">Recent Notifications</div>
+                <div id="noNotifMsg" style="padding: 15px; font-size: 13px; color: #999; text-align: center;">No new notifications</div>
+            </div>
+            <div class="notif-detail-panel" id="notifDetailPanel" style="display: none;">
+                <h4 style="margin-bottom: 15px; color: #1e3b99; font-size: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">Notification Details</h4>
+                <div id="detailBody" style="font-size: 13px; color: #555; line-height: 1.6;"></div>
+            </div>
+            <details class="profile-menu">
+                <summary class="profile-circle" aria-label="Account options"></summary>
+                <div class="profile-panel">
+                    <a class="logout-menu-item" href="../login/logout.php">Log out</a>
+                </div>
+            </details>
         </div>
     </header>
 
@@ -73,79 +66,26 @@ try {
         <main class="main-content">
             <div class="page-header">
                 <div class="date-container">
-                    <div class="huge-date">Live Database View</div>
+                    <div class="huge-date">Database &amp; System</div>
                 </div>
             </div>
 
-            <div class="panel" style="overflow: visible;">
-                <div class="panel-header" style="flex-direction: column; align-items: flex-start; gap: 20px;">
-                    <div style="display: flex; justify-content: space-between; width: 100%; align-items: center;">
-                        <div class="panel-title">Connected to: <b><?php echo htmlspecialchars($dbname); ?></b></div>
-                    </div>
-                    
-                    <!-- Dynamic Table Tabs -->
-                    <div class="tabs-container">
-                        <?php if (!empty($tables)): ?>
-                            <?php foreach ($tables as $index => $table): ?>
-                                <div class="list-tab <?php echo $index === 0 ? 'active' : ''; ?>" data-target="tbl-<?php echo htmlspecialchars($table); ?>">
-                                    <?php echo htmlspecialchars($table); ?>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <div class="list-tab active" data-target="tbl-error">Status</div>
-                        <?php endif; ?>
-                    </div>
-                </div>
-                
-                <!-- Database Status/Error -->
-                <?php if (!empty($db_error)): ?>
-                    <div id="tbl-error" class="tab-content active table-responsive" style="padding: 20px;">
-                        <h3 style="color: #e74c3c;">Database Connection Failed</h3>
-                        <p style="color: #666; margin-top: 10px;"><?php echo htmlspecialchars($db_error); ?></p>
-                        <p style="color: #666; margin-top: 10px;">Please open <b>database.php</b> and ensure the `$dbname` matches your local database name.</p>
-                    </div>
-                <?php elseif (empty($tables)): ?>
-                    <div id="tbl-error" class="tab-content active table-responsive" style="padding: 20px;">
-                        <p style="color: #666;">No tables found in the database. Please import your SQL file in phpMyAdmin.</p>
-                    </div>
-                <?php else: ?>
-                    <!-- Dynamic Content For Each Table -->
-                    <?php foreach ($tables as $index => $table): ?>
-                        <div id="tbl-<?php echo htmlspecialchars($table); ?>" class="tab-content <?php echo $index === 0 ? 'active' : ''; ?> table-responsive">
-                            <table class="master-table" style="font-family: Consolas, monospace; white-space: nowrap;">
-                                <?php
-                                try {
-                                    $query = $pdo->query("SELECT * FROM `" . $table . "` LIMIT 50");
-                                    $rows = $query->fetchAll(PDO::FETCH_ASSOC);
-                                    
-                                    if (count($rows) > 0) {
-                                        // Table Headers
-                                        echo "<thead><tr>";
-                                        foreach (array_keys($rows[0]) as $colName) {
-                                            echo "<th>" . htmlspecialchars($colName) . "</th>";
-                                        }
-                                        echo "</tr></thead><tbody>";
-                                        
-                                        // Table Data
-                                        foreach ($rows as $row) {
-                                            echo "<tr>";
-                                            foreach ($row as $val) {
-                                                echo "<td>" . htmlspecialchars((string)$val) . "</td>";
-                                            }
-                                            echo "</tr>";
-                                        }
-                                        echo "</tbody>";
-                                    } else {
-                                        echo "<tr><td style='padding: 20px;'>0 rows retrieved. Table is empty.</td></tr>";
-                                    }
-                                } catch (PDOException $e) {
-                                    echo "<tr><td style='padding: 20px; color: red;'>Error loading data: " . htmlspecialchars($e->getMessage()) . "</td></tr>";
-                                }
-                                ?>
-                            </table>
-                        </div>
-                    <?php endforeach; ?>
-                <?php endif; ?>
+            <div class="be-admin">
+<section id="database" class="active">
+            <div class="page-head"><h1>System &amp; Data Maintenance</h1><button class="btn btn-outline" type="button" onclick="loadSystemOverview()">Refresh overview</button></div>
+            <div class="system-card-grid">
+                <article class="panel system-card"><div class="panel-head"><h3>Database backup</h3><i data-lucide="download"></i></div><p>Generate and download a complete SQL backup of the current database, including table structures and records.</p><button class="btn btn-primary" id="downloadBackupBtn" type="button" onclick="downloadDatabaseBackup()">Download SQL backup</button><p class="system-muted" id="backupStatus">A backup is generated when requested; no backup history is stored.</p></article>
+                <article class="panel system-card"><div class="panel-head"><h3>Housekeeping</h3><i data-lucide="trash-2"></i></div><p>Preview expired password resets, expired one-time passwords, and rate-limit entries older than 30 days before removing them.</p><button class="btn btn-outline" type="button" onclick="previewSystemCleanup()">Preview cleanup</button><div id="cleanupPreview" class="system-result"></div></article>
+                <article class="panel system-card"><div class="panel-head"><h3>Account security</h3><i data-lucide="shield-check"></i></div><p>Revoke all outstanding password-reset links or clear stored rate-limit entries. These actions cannot be undone.</p><div class="system-button-row"><button class="btn btn-outline" type="button" onclick="revokeResetLinks()">Revoke reset links</button><button class="btn btn-outline" type="button" onclick="clearRateLimits()">Clear rate limits</button></div></article>
+            </div>
+            <div class="panel system-health-panel"><div class="panel-head"><h3>Data health check</h3><button class="btn btn-outline btn-sm" type="button" onclick="loadDataHealth()">Run checks</button></div><p class="system-muted">Read-only checks for missing role assignments, missing directors, duplicate given IDs, and interns without internship records.</p><div id="dataHealthResults">Run the checks to inspect potential data issues.</div></div>
+            <div class="panel"><div class="panel-head"><h3>Database overview</h3><div class="system-muted" id="dbOverviewSummary">Loading…</div></div><div id="dbTableOverview">Loading table information…</div></div>
+        </section>
+            <div class="panel">
+                <div class="panel-head"><h3>Live data viewer</h3><div class="system-muted">First 50 rows of any table. Password, token and code columns are hidden.</div></div>
+                <div id="tableViewerTabs" class="tv-tabs">Loading tables…</div>
+                <div id="tableViewerBody">Pick a table.</div>
+            </div>
             </div>
         </main>
     </div>
@@ -156,20 +96,9 @@ try {
     </footer>
     
     <script src="adminscript.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            const tabs = document.querySelectorAll('.list-tab');
-            const contents = document.querySelectorAll('.tab-content');
-            tabs.forEach(tab => {
-                tab.addEventListener('click', () => {
-                    tabs.forEach(t => t.classList.remove('active'));
-                    contents.forEach(c => c.classList.remove('active'));
-                    tab.classList.add('active');
-                    const targetContent = document.getElementById(tab.getAttribute('data-target'));
-                    if (targetContent) targetContent.classList.add('active');
-                });
-            });
-        });
-    </script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="../../backend/admin/datatable.js"></script>
+    <script src="admin_app.js"></script>
+    <script src="../rias-header.js"></script>
 </body>
 </html>

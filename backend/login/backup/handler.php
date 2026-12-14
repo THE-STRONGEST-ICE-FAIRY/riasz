@@ -422,7 +422,7 @@ function roleswitch($role) {
 			break;
 
 		case 'executive':
-			$redirect = "../executive/executive.php";
+			$redirect = "../ExecDi/_index.php";
 			break;
 
 		case 'program':
