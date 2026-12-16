@@ -7,7 +7,8 @@ require '../../utilities/PHPMailer/PHPMailer.php';
 require '../../utilities/PHPMailer/SMTP.php';
 require '../../utilities/PHPMailer/Exception.php';
 use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
+// Aliased so it doesn't shadow PHP's own Exception / PDOException handling.
+use PHPMailer\PHPMailer\Exception as MailException;
 
 require '../../utilities/database/database.php';
 
@@ -19,6 +20,8 @@ if ($method === 'GET') {
     $sql = "
     SELECT 
         i.intern_id,
+        u.user_first_name AS first_name,
+        u.user_last_name AS last_name,
         CONCAT(u.user_first_name, ' ', u.user_last_name) AS full_name,
         su.schooluser_given_id,
         p.program_id,
@@ -54,6 +57,8 @@ if ($method === 'GET') {
 
         $interns[] = [
             'intern_id' => $row['intern_id'],
+            'first_name' => $row['first_name'],
+            'last_name' => $row['last_name'],
             'full_name' => $row['full_name'],
             'schooluser_given_id' => $row['schooluser_given_id'],
             'program_name' => $row['program_name'],
@@ -147,7 +152,7 @@ if ($action === 'add') {
                 $mail->Subject = "Create Your Password";
                 $mail->Body = "<h3>Welcome, $first</h3><p>Please click the link below to set your password:</p><a href='$link'>$link</a><p>This link will expire in 24 hours.</p>";
                 $mail->send();
-            } catch (Exception $e) {
+            } catch (MailException $e) {
                 $errors[] = ["row" => $i, "message" => "Email/token error: " . $e->getMessage(), "field" => "email"];
             }
 
@@ -212,8 +217,8 @@ if ($action === 'update') {
 
         $conn->commit();
         echo json_encode(["success" => true]);
-    } catch (Exception $e) {
-        $conn->rollBack();
+    } catch (Throwable $e) {
+        if ($conn->inTransaction()) $conn->rollBack();
         echo json_encode(["success" => false, "message" => $e->getMessage()]);
     }
     exit;

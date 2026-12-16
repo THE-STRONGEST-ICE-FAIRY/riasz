@@ -1,9 +1,9 @@
 database users:
     riasadmin@apc.edu.ph
-    admin1234567
+    rias-admin-amazing
     
-    officer@apc.edu.ph
-    officer123
+    riasofficer@apc.edu.ph
+    rias-officer-amazing
     
     engiexe@apc.edu.ph
     executive123
@@ -15,7 +15,7 @@ database users:
     program123
     
     [password for all interns]
-    intern123456
+    rias-intern-amazing
 
 force login:
     Email: 

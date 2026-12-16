@@ -1,10 +1,9 @@
 <?php
-// Set to false in production so errors aren't shown to users.
 $debug = true;
 ini_set('display_errors', $debug ? 1 : 0);
 error_reporting(E_ALL);
 
-require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
+require __DIR__ . '/require_admin.php';
 $ADMIN_ID = (int) $ADMIN['user_id'];
 
 header('Content-Type: text/plain; charset=utf-8');
@@ -19,7 +18,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     fail('Method not allowed.', 405);
 }
 
-// Reads ids[] from the request as a clean list of positive integers.
 function idsFromPost() {
     $raw = $_POST['ids'] ?? [];
     if (!is_array($raw)) $raw = [$raw];
@@ -29,7 +27,6 @@ function idsFromPost() {
     return $ids;
 }
 
-/** Which of $ids are admin accounts (active or archived). */
 function adminIdsAmong(PDO $conn, array $ids) {
     $ph = implode(',', array_fill(0, count($ids), '?'));
     $st = $conn->prepare("SELECT user_id FROM users WHERE user_role = 'admin' AND user_id IN ($ph)");
@@ -37,7 +34,6 @@ function adminIdsAmong(PDO $conn, array $ids) {
     return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
 }
 
-/** You can't remove yourself, and the system must always keep at least one active admin. */
 function guardAdminRemoval(PDO $conn, array $ids, $actorId, $verb) {
     if (in_array($actorId, $ids, true)) {
         fail("You can't $verb your own account.", 409);
@@ -101,11 +97,12 @@ try {
             $first = trim($_POST['first_name'] ?? '');
             $last  = trim($_POST['last_name'] ?? '');
             $email = trim($_POST['email'] ?? '');
+            // NEW: optional Given ID (schooluser_given_id on the schoolusers row).
+            $given = isset($_POST['schooluser_given_id']) ? trim($_POST['schooluser_given_id']) : null;
 
             if ($id <= 0 || $first === '' || $last === '') fail('Please fill in all fields.');
             if (!filter_var($email, FILTER_VALIDATE_EMAIL)) fail('Please enter a valid email address.');
 
-            // Admin accounts can only be changed by their owner (otherwise one admin could take over another's login).
             $targetIsAdmin = in_array($id, adminIdsAmong($conn, [$id]), true);
             if ($targetIsAdmin) {
                 if ($id !== $ADMIN_ID) fail('An admin account can only be edited by that admin.', 409);
@@ -114,8 +111,34 @@ try {
                 }
             }
 
-            $stmt = $conn->prepare("UPDATE users SET user_first_name = ?, user_last_name = ?, user_email = ? WHERE user_id = ?");
-            $stmt->execute([$first, $last, $email, $id]);
+            // Given ID: validate uniqueness before we touch the DB, so we can give a
+            // clear error instead of surfacing a generic 23000.
+            if ($given !== null && $given !== '') {
+                $chk = $conn->prepare("SELECT COUNT(*) FROM schoolusers WHERE schooluser_given_id = ? AND user_id <> ?");
+                $chk->execute([$given, $id]);
+                if ((int)$chk->fetchColumn() > 0) {
+                    fail('That Given ID is already in use by another user.', 409);
+                }
+                if ($given === '') fail('Given ID cannot be empty.', 400);
+            }
+
+            $conn->beginTransaction();
+            try {
+                $stmt = $conn->prepare("UPDATE users SET user_first_name = ?, user_last_name = ?, user_email = ? WHERE user_id = ?");
+                $stmt->execute([$first, $last, $email, $id]);
+
+                // Persist Given ID if one was sent. Uses the first schoolusers row
+                // for this user; users without a schoolusers row are untouched.
+                if ($given !== null && $given !== '') {
+                    $conn->prepare("UPDATE schoolusers SET schooluser_given_id = ? WHERE user_id = ?")
+                         ->execute([$given, $id]);
+                }
+                $conn->commit();
+            } catch (PDOException $e) {
+                $conn->rollBack();
+                throw $e;
+            }
+
             admin_log($conn, $ADMIN_ID, 'admin:edit_user', ['user_id' => $id]);
             echo 'User updated.';
             break;
@@ -125,6 +148,10 @@ try {
     }
 } catch (PDOException $e) {
     if ($e->getCode() === '23000') {
+        // Distinguish a duplicate given_id from a duplicate email — both are UNIQUE.
+        if (stripos($e->getMessage(), 'schooluser_given_id') !== false) {
+            fail('That Given ID is already in use by another user.', 409);
+        }
         fail('That email is already used, or other records still depend on this user.', 409);
     }
     error_log($e->getMessage());

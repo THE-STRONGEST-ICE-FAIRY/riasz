@@ -5,7 +5,7 @@ function legal_privacy_body(): string
 {
     return <<<'HTML'
 <p>
-  This document outlines the policies and procedures governing the collection, processing, and management of personal information within Asia Pacific College’s (APC) Internship Assessment System (IAS), ensuring compliance with Republic Act 10173, or the Data Privacy Act (DPA) of 2012.
+  This document outlines the policies and procedures governing the collection, processing, and management of personal information within Asia Pacific College's (APC) Internship Assessment System (IAS), ensuring compliance with Republic Act 10173, or the Data Privacy Act (DPA) of 2012.
 </p>
 <p>
   The collection, processing, and disclosure of personal information within the IAS will adhere to the principles of transparency, legitimate purpose, and proportionality, as defined in the Implementing Rules and Regulations (IRR) of the DPA of 2012:

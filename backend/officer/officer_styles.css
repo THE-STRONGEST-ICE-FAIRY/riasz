@@ -140,6 +140,21 @@ header {
 	flex-shrink: 0;
 	cursor: pointer;
 	transition: transform 0.2s;
+
+	/* centering */
+	display: flex;
+	align-items: center;
+	justify-content: center;
+
+	/* text / fallback initials */
+	color: #1f2937;          /* dark text so it shows on the white circle */
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1;          /* prevents inherited line-height from pushing it up */
+	letter-spacing: 0.5px;
+	text-align: center;
+	overflow: hidden;        /* keeps the avatar <img> clipped to the circle */
+	user-select: none;
 }
 
 .profile-circle:active {

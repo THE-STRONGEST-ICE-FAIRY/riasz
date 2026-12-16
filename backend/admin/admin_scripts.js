@@ -2,16 +2,14 @@
 // Helpers  (el(), setParams(), DataTable live in datatable.js)
 // =========================================================================
 
-const HANDLER = 'admin_handler.php';
-const USER_HANDLER = 'user_handler.php';
-const BULK_HANDLER = 'bulk_handler.php';
+const HANDLER = 'handlers/masterlist.php';
+const USER_HANDLER = 'handlers/users.php';
+const USER_TABLE_HANDLER = 'handlers/user_table.php';
+const BULK_HANDLER = 'handlers/bulk.php';
 const LOGIN_URL = '../login/login.php';
 const LOGIN_HANDLER = '../login/handler.php';
+const CHANGE_PASSWORD_URL = '../login/changepassword.php';
 
-// -------------------------------------------------------------------------
-// Session: every request carries this tab's id; the server (require_admin.php)
-// decides whether it is an active admin. This page is only a shell.
-// -------------------------------------------------------------------------
 function getTabId() {
 	try { return sessionStorage.getItem('tabId') || ''; } catch (e) { return ''; }
 }
@@ -132,9 +130,18 @@ function showDyn(title, bodyNode) {
 	openModal('dynModal');
 }
 
-document.addEventListener('click', e => {
-	if (e.target.classList.contains('modal-backdrop')) closeModal(e.target.id);
+// Backdrop-click close: only when BOTH press and release are on the backdrop
+// itself. If you press inside the modal and drag out, it stays open.
+let adminBackdropPress = null;
+document.addEventListener('mousedown', e => {
+	adminBackdropPress = e.target.classList.contains('modal-backdrop') ? e.target : null;
+});
+document.addEventListener('mouseup', e => {
+	if (adminBackdropPress && e.target === adminBackdropPress) closeModal(adminBackdropPress.id);
+	adminBackdropPress = null;
+});
 
+document.addEventListener('click', e => {
 	const closer = e.target.closest('[data-close-modal]');
 	if (closer) closeModal(closer.closest('.modal-backdrop').id);
 
@@ -158,6 +165,10 @@ document.addEventListener('keydown', e => {
 	if (open) closeModal(open.id);
 });
 
+// Builds a form inside the dialog.
+// opts.extraActions: optional array of <button> elements (or a function that
+// returns one) that are appended BEFORE Cancel/Save. Used by editUser for the
+// self-only "Change Password" button.
 function formModal(opts) {
 	const form = el('form', 'stacked-form flat');
 	opts.fields.forEach(f => {
@@ -172,6 +183,8 @@ function formModal(opts) {
 		form.append(label, input);
 	});
 	const actions = el('div', 'modal-actions');
+	const extras = typeof opts.extraActions === 'function' ? opts.extraActions() : (opts.extraActions || []);
+	extras.forEach(x => { if (x) actions.appendChild(x); });
 	const cancel = makeBtn('Cancel', 'btn-outline', () => closeModal('dynModal'));
 	const save = el('button', 'btn btn-primary', opts.submit || 'Save changes');
 	save.type = 'submit';
@@ -211,12 +224,14 @@ function normalizeSchool(s) {
 }
 
 function statusBadge(text) {
-	return el('span', 'badge ' + (text === 'Ready' || text === 'Active' ? 'badge-active' : 'badge-archived'), text);
+	let cls = 'badge-archived';
+	if (text === 'Ready' || text === 'Active') cls = 'badge-active';
+	else if (text === 'Pending')               cls = 'badge-pending';
+	return el('span', 'badge ' + cls, text);
 }
 
 function mutedText(t) { return el('span', 'muted', t); }
 
-// Track expanded schools for program sub-rows
 const expandedSchools = new Set();
 
 function buildSchoolTable() {
@@ -305,12 +320,12 @@ function buildUserTable() {
 		mount: 'userTableMount',
 		searchPlaceholder: 'Search name, email, given ID, school…',
 		id: r => r.id,
-		load: () => adminFetch('getusertable.php')
+		load: () => adminFetch(USER_TABLE_HANDLER)
 			.then(res => { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
 			.then(d => d.users.map(u => Object.assign({}, u, {
 				name: (u.first_name + ' ' + u.last_name).trim(),
 				roleLabel: ROLE_LABELS[u.role] || (u.role ? u.role.charAt(0).toUpperCase() + u.role.slice(1) : 'User'),
-				statusText: u.archived ? 'Archived' : 'Active'
+				statusText: u.archived ? 'Archived' : (u.has_password ? 'Active' : 'Pending'),
 			}))),
 		onChange: renderHome,
 		onAdd: () => openUserModal(),
@@ -335,7 +350,6 @@ function buildUserTable() {
 			{ key: 'school', label: 'Schools', get: r => r.school || 'No school' }
 		],
 		rowActions: r => {
-			// Admins: only the owner can edit; you can't archive yourself; admins are archived, never deleted.
 			const isAdmin = r.role === 'admin';
 			const actions = [{ label: 'View details', run: () => openUserDetails(r) }];
 			if (!isAdmin || r.is_self) actions.push({ label: 'Edit', run: () => editUser(r) });
@@ -374,8 +388,10 @@ function renderHome() {
 	txt('statPrograms', sOk ? S.rows.reduce((a, s) => a + s.program_count, 0) : '—');
 	txt('statUsers', uOk ? U.rows.length : '—');
 	txt('statUsersSub', uOk
-		? U.rows.filter(u => !u.archived).length + ' active, ' + U.rows.filter(u => u.archived).length + ' archived'
-		: (U.status === 'error' ? 'Could not load' : 'Loading…'));
+	? U.rows.filter(u => !u.archived && u.has_password).length + ' active, '
+	+ U.rows.filter(u => !u.archived && !u.has_password).length + ' pending, '
+	+ U.rows.filter(u => u.archived).length + ' archived'
+	: (U.status === 'error' ? 'Could not load' : 'Loading…'));
 	const needs = sOk ? S.rows.filter(s => s.status !== 'Ready').length : 0;
 	txt('statAttention', sOk ? needs : '—');
 	txt('statAttentionSub', sOk ? (needs ? 'Schools missing programs or an executive' : 'Every school is set up') : (S.status === 'error' ? 'Could not load' : 'Loading…'));
@@ -449,7 +465,7 @@ function openBulkAddModal(mode) {
 }
 
 // =========================================================================
-// Schools & programs: actions & Add School optional programs
+// Schools & programs
 // =========================================================================
 
 function addOptionalProgramInput() {
@@ -519,7 +535,6 @@ function openDirectorInfoModal(dir, contextLabel, roleLabel, onReturn) {
 
 	const dl = el('dl', 'detail-list');
 	[
-		['User ID', '#' + u.id],
 		['Full name', u.name],
 		['Email', u.email],
 		['Given ID', u.given_id || '—'],
@@ -814,7 +829,7 @@ function loadProgramFormSchools() {
 }
 
 // =========================================================================
-// Users: actions & add-user form
+// Users: actions, details, edit, My Profile, Change Password
 // =========================================================================
 
 function userAction(action, ids, confirmMsg) {
@@ -825,12 +840,21 @@ function userAction(action, ids, confirmMsg) {
 }
 
 function editUser(u, onAfterSave) {
+	// The "Change Password" button is only shown when the admin is editing
+	// their OWN row — see handlers/users.php's guard: an admin can only edit
+	// their own account.
+	const extraActions = u.is_self
+		? [makeBtn('Change Password', 'btn-outline', () => openAdminChangePasswordDialog({ hasPassword: u.has_password !== false }))]
+		: undefined;
+
 	formModal({
 		title: 'Edit user',
+		extraActions,
 		fields: [
 			{ name: 'first_name', label: 'First name', required: true, value: u.first_name },
 			{ name: 'last_name', label: 'Last name', required: true, value: u.last_name },
-			{ name: 'email', label: 'Email', required: true, value: u.email, type: 'email' }
+			{ name: 'email', label: 'Email', required: true, value: u.email, type: 'email' },
+			{ name: 'schooluser_given_id', label: 'Given ID', required: true, value: u.given_id || '' }
 		],
 		onSubmit: v => postText(USER_HANDLER, Object.assign({ action: 'edit_user', user_id: u.id }, v))
 			.then(async msg => {
@@ -843,10 +867,107 @@ function editUser(u, onAfterSave) {
 	});
 }
 
+// Self-service password change for the signed-in admin. Uses the shared
+// login/changepassword.php endpoint (tabId identifies the session).
+function openAdminChangePasswordDialog(opts) {
+	opts = opts || {};
+	const hasPassword = opts.hasPassword !== false;
+
+	const form = el('form', 'stacked-form flat');
+
+	if (hasPassword) {
+		const wrapCur = el('div', 'fm-field');
+		const labCur = el('label', null, 'Current password *');
+		labCur.htmlFor = 'acpw_current';
+		const inpCur = document.createElement('input');
+		inpCur.type = 'password';
+		inpCur.id = 'acpw_current';
+		inpCur.name = 'current_password';
+		inpCur.required = true;
+		inpCur.autocomplete = 'current-password';
+		wrapCur.append(labCur, inpCur);
+		form.appendChild(wrapCur);
+	}
+
+	const wrapNew = el('div', 'fm-field');
+	const labNew = el('label', null, 'New password *');
+	labNew.htmlFor = 'acpw_new';
+	const inpNew = document.createElement('input');
+	inpNew.type = 'password';
+	inpNew.id = 'acpw_new';
+	inpNew.name = 'new_password';
+	inpNew.required = true;
+	inpNew.minLength = 8;
+	inpNew.autocomplete = 'new-password';
+	wrapNew.append(labNew, inpNew);
+	form.appendChild(wrapNew);
+
+	const wrapConfirm = el('div', 'fm-field');
+	const labConfirm = el('label', null, 'Confirm new password *');
+	labConfirm.htmlFor = 'acpw_confirm';
+	const inpConfirm = document.createElement('input');
+	inpConfirm.type = 'password';
+	inpConfirm.id = 'acpw_confirm';
+	inpConfirm.name = 'confirm_password';
+	inpConfirm.required = true;
+	inpConfirm.minLength = 8;
+	inpConfirm.autocomplete = 'new-password';
+	wrapConfirm.append(labConfirm, inpConfirm);
+	form.appendChild(wrapConfirm);
+
+	const actions = el('div', 'modal-actions');
+	const cancel = makeBtn('Cancel', 'btn-outline', () => closeModal('dynModal'));
+	const save = el('button', 'btn btn-primary', 'Save new password');
+	save.type = 'submit';
+	actions.append(cancel, save);
+	form.appendChild(actions);
+
+	form.addEventListener('submit', async e => {
+		e.preventDefault();
+		const newPw = inpNew.value;
+		if (newPw !== inpConfirm.value) {
+			toast('New password and confirmation do not match.', 'error');
+			return;
+		}
+		if (newPw.length < 8) {
+			toast('Password must be at least 8 characters.', 'error');
+			return;
+		}
+		save.disabled = true;
+		save.textContent = 'Saving…';
+		try {
+			const res = await fetch(CHANGE_PASSWORD_URL, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json', 'X-Tab-Id': getTabId() },
+				body: JSON.stringify({
+					tabId: getTabId(),
+					current_password: hasPassword ? form.querySelector('#acpw_current').value : '',
+					new_password: newPw,
+					confirm_password: inpConfirm.value
+				})
+			});
+			let data;
+			try { data = await res.json(); } catch { data = { status: 'error', message: 'Unexpected response from server.' }; }
+			if (!res.ok || data.status !== 'success') {
+				throw new Error(data.message || 'Could not change password.');
+			}
+			toast(data.message || 'Password updated.', 'success');
+			closeModal('dynModal');
+		} catch (err) {
+			toast(err.message || 'Could not change password.', 'error');
+		} finally {
+			save.disabled = false;
+			save.textContent = 'Save new password';
+		}
+	});
+
+	showDyn('Change password', form);
+}
+
 function openUserDetails(u) {
 	const dl = el('dl', 'detail-list');
 	[
-		['User ID', '#' + u.id], ['Full name', u.name], ['Email', u.email], ['Given ID', u.given_id || '—'],
+		['Full name', u.name], ['Email', u.email], ['Given ID', u.given_id || '—'],
 		['Role', u.roleLabel], ['School', u.school || '—'], ['Program', u.program || '—'],
 		['Status', u.statusText], ['Date created', fmtDate(u.created)]
 	].forEach(([k, v]) => dl.append(el('dt', null, k), el('dd', null, v)));
@@ -859,10 +980,26 @@ function openUserDetails(u) {
 	showDyn(u.name, wrap);
 }
 
+// Quick shortcut for the logged-in admin. Uses the is_self flag from handlers/user_table.php.
+function openMyProfile() {
+	if (!userTable || userTable.status !== 'ready') {
+		toast('The user list is still loading. Try again in a moment.', 'error');
+		return;
+	}
+	const me = userTable.rows.find(u => u.is_self);
+	if (!me) {
+		toast('Could not find your own account in the list.', 'error');
+		return;
+	}
+	openUserDetails(me);
+}
+
 function handleFormSubmit(event) {
 	event.preventDefault();
 	const form = event.target;
 	const formData = new FormData(form);
+	// users.php dispatches by action — tell it this is a create-user POST.
+	formData.append('action', 'create_user');
 
 	if (formData.get('user_role') === 'admin') {
 		const who = ((formData.get('user_first_name') || '') + ' ' + (formData.get('user_last_name') || '')).trim();
@@ -870,23 +1007,17 @@ function handleFormSubmit(event) {
 		formData.append('confirm_admin', '1');
 	}
 
-	adminFetch('createuser.php', { method: 'POST', body: formData })
-		.then(response => response.json().then(data => ({ ok: response.ok, data })))
-		.then(({ ok, data }) => {
-			if (!ok || data.error) {
-				console.error('Error creating user:', data.error);
-				toast('Could not create user: ' + (data.error || 'Unknown error'), 'error');
-				return;
-			}
+	postText(USER_HANDLER, formData)
+		.then(msg => {
 			form.reset();
 			updateDropdowns();
 			closeModal('addUserModal');
 			refreshAll();
-			toast(data.message || 'User created successfully.', 'success');
+			toast(msg || 'User created successfully.', 'success');
 		})
 		.catch(err => {
-			console.error('Network or parsing error:', err);
-			toast('Could not reach the server. Please try again.', 'error');
+			console.error('Error creating user:', err);
+			toast('Could not create user: ' + (err.message || 'Unknown error'), 'error');
 		});
 }
 
@@ -929,7 +1060,7 @@ function updateDropdowns() {
 }
 
 function loadUserFormSchools() {
-	return adminFetch('createuser.php?action=load_schools')
+	return adminFetch(HANDLER + '?action=load_schools')
 		.then(res => res.json())
 		.then(schools => {
 			const select = document.getElementById('school_id');
@@ -956,7 +1087,7 @@ function loadUserFormPrograms() {
 		return Promise.resolve();
 	}
 
-	return adminFetch('createuser.php?action=load_programs&school_id=' + encodeURIComponent(schoolId))
+	return adminFetch(HANDLER + '?action=load_programs&school_id=' + encodeURIComponent(schoolId))
 		.then(res => res.json())
 		.then(programs => {
 			programSel.innerHTML = '';
@@ -979,9 +1110,9 @@ function loadUserFormPrograms() {
 // Bulk Add Feature Implementation
 // =========================================================================
 
-let bulkMode = 'schools'; // 'schools' or 'users'
+let bulkMode = 'schools';
 let bulkRows = [];
-let availableSchoolsData = []; // [{ school_id, school_name, programs: [{ program_id, program_name }] }]
+let availableSchoolsData = [];
 let isTextEditorView = false;
 
 function getBulkHeaderLine() {
@@ -994,7 +1125,6 @@ function setBulkMode(mode) {
 	document.getElementById('bulkModeUsers').className = 'btn btn-sm ' + (mode === 'users' ? 'btn-primary' : 'btn-outline');
 	document.getElementById('bulkTitle').textContent = mode === 'schools' ? 'Bulk Add Schools & Programs' : 'Bulk Add Users';
 
-	// Reset inputs, text editor, and file picker completely when switching modes
 	const fileInput = document.getElementById('bulkFileInput');
 	if (fileInput) fileInput.value = '';
 	const textarea = document.getElementById('bulkTextarea');
@@ -1073,7 +1203,6 @@ function clearBulkRow(index) {
 }
 
 function pruneAndEnsureTrailingEmptyRow() {
-	// Remove any completely blank rows except the final trailing blank row
 	const activeEl = document.activeElement;
 	let focusColIdx = -1;
 	let focusRowIdx = -1;
@@ -1126,7 +1255,6 @@ function handleBulkCellChange(rIdx, tr) {
 	const didReRender = pruneAndEnsureTrailingEmptyRow();
 	if (!didReRender) {
 		checkRowValidity(rIdx, tr);
-		// Sync DOM row indices and append new blank last row if needed
 		const tbody = document.getElementById('bulkTbody');
 		if (tbody) {
 			while (tbody.children.length < bulkRows.length) {
@@ -1146,7 +1274,6 @@ function buildBulkRowElement(row, rIdx, cols) {
 	tr.className = 'bulk-row';
 	tr.dataset.rowIndex = String(rIdx);
 
-	// Selection checkbox
 	const tdCheck = document.createElement('td');
 	tdCheck.style.textAlign = 'center';
 	const cb = document.createElement('input');
@@ -1166,7 +1293,6 @@ function buildBulkRowElement(row, rIdx, cols) {
 			td.textContent = 'n/a';
 			row[c.key] = 'n/a';
 		} else {
-			// Clear stale 'n/a' when field becomes editable
 			if (row[c.key] === 'n/a') {
 				row[c.key] = '';
 			}
@@ -1264,7 +1390,6 @@ function buildBulkRowElement(row, rIdx, cols) {
 					if (prevSchoolNa !== newSchoolNa || prevProgNa !== newProgNa) {
 						pruneAndEnsureTrailingEmptyRow();
 						renderBulkTable();
-						// Restore focus back to the role input of the current row
 						const tbody = document.getElementById('bulkTbody');
 						const currentIdx = Math.min(parseInt(tr.dataset.rowIndex, 10), tbody.children.length - 1);
 						const targetTr = tbody.children[currentIdx];
@@ -1300,7 +1425,6 @@ function buildBulkRowElement(row, rIdx, cols) {
 		tr.appendChild(td);
 	});
 
-	// Clear row button
 	const tdAct = document.createElement('td');
 	tdAct.style.textAlign = 'center';
 	const clearBtn = makeBtn('Clear', 'btn-outline btn-sm', () => clearBulkRow(parseInt(tr.dataset.rowIndex, 10)));
@@ -1339,7 +1463,6 @@ function renderBulkTable() {
 	if (!theadRow || !tbody) return;
 	const cols = getBulkColumns();
 
-	// Header
 	theadRow.innerHTML = '';
 	const thCheck = document.createElement('th');
 	thCheck.style.width = '42px';
@@ -1359,7 +1482,6 @@ function renderBulkTable() {
 	thAct.textContent = 'Action';
 	theadRow.appendChild(thAct);
 
-	// Body
 	tbody.innerHTML = '';
 	bulkRows.forEach((row, rIdx) => {
 		tbody.appendChild(buildBulkRowElement(row, rIdx, cols));
@@ -1429,7 +1551,6 @@ function updateBulkStatus() {
 	}
 }
 
-// Paste support (Excel tab-delimited or CSV)
 document.addEventListener('paste', e => {
 	const bulkView = document.getElementById('ml-bulk-add');
 	if (!bulkView || !bulkView.classList.contains('active')) return;
@@ -1470,7 +1591,6 @@ document.addEventListener('paste', e => {
 	toast(`Pasted ${lines.length} row(s) from clipboard.`, 'success');
 });
 
-// Delete key clears selected rows when not typing inside a cell
 document.addEventListener('keydown', e => {
 	if (e.key !== 'Delete' && e.key !== 'Backspace') return;
 	const bulkView = document.getElementById('ml-bulk-add');
@@ -1487,7 +1607,6 @@ document.addEventListener('keydown', e => {
 	}
 });
 
-// Text Editor View Toggle (Plaintext CSV without quotation marks, keeping header reference on line 1)
 function toggleBulkTextEditor() {
 	isTextEditorView = !isTextEditorView;
 	const tableWrap = document.getElementById('bulkTableViewWrap');
@@ -1538,7 +1657,6 @@ function syncBulkFromText() {
 	lines.forEach((line, lineIdx) => {
 		const delimiter = line.includes('\t') ? '\t' : ',';
 		const parts = line.split(delimiter).map(p => p.trim());
-		// Skip the header reference line on line 0 if it matches the column headers
 		if (lineIdx === 0 && isHeaderRowLine(parts, cols)) {
 			return;
 		}
@@ -1567,7 +1685,6 @@ function handleBulkFileImport(e) {
 		const cols = getBulkColumns();
 		const headerLine = getBulkHeaderLine();
 
-		// Ensure header reference is at top if in text editor view
 		if (lines.length > 0) {
 			const firstDelim = lines[0].includes('\t') ? '\t' : ',';
 			const firstParts = lines[0].split(firstDelim).map(p => p.trim());
@@ -1597,7 +1714,6 @@ function submitBulkData() {
 		return;
 	}
 
-	// Strict validation: block entire batch if even one row is invalid or incomplete
 	for (let i = 0; i < nonEmptyRows.length; i++) {
 		const res = validateSingleRow(nonEmptyRows[i]);
 		if (!res.valid) {
@@ -1683,7 +1799,6 @@ profileMenuContainer.addEventListener('mouseleave', () => profilePanel.classList
 document.addEventListener('click', () => profilePanel.classList.remove('show'));
 
 function handleLogout() {
-	// Ends this tab's session on the server (and the whole session if it was the last tab), then leaves.
 	fetch(LOGIN_HANDLER, { method: 'POST', body: new URLSearchParams({ action: 'logout', tabId: getTabId() }) })
 		.catch(() => {})
 		.finally(goToLogin);
@@ -1721,14 +1836,13 @@ function startAdminPage() {
 document.addEventListener('DOMContentLoaded', function () {
 	if (!getTabId()) { goToLogin(); return; }
 
-	// The real checks are in the PHP endpoints; this only keeps non-admins from seeing an empty shell.
 	postJson(HANDLER, { action: 'whoami' })
 		.then(() => {
 			document.documentElement.classList.remove('auth-pending');
 			startAdminPage();
 		})
 		.catch(err => {
-			if (err && err.authFailed) return;   // already redirecting to the login page
+			if (err && err.authFailed) return;
 			document.documentElement.classList.remove('auth-pending');
 			document.body.textContent = 'Could not verify your session. Please reload the page.';
 		});
@@ -1737,7 +1851,17 @@ document.addEventListener('DOMContentLoaded', function () {
 // =========================================================================
 // Dashboard, system maintenance, and audit activity
 // =========================================================================
-const SYSTEM_HANDLER = 'admin_system.php';
+const SYSTEM_HANDLERS = {
+	dashboard:        'handlers/system/dashboard.php',
+	overview:         'handlers/system/database.php',
+	health:           'handlers/system/database.php',
+	backup:           'handlers/system/database.php',
+	cleanup_preview:  'handlers/system/cleanup.php',
+	cleanup_run:      'handlers/system/cleanup.php',
+	revoke_resets:    'handlers/system/cleanup.php',
+	clear_ratelimits: 'handlers/system/cleanup.php',
+	logs:             'handlers/system/logs.php',
+};
 let activityPage = 1;
 let activityPages = 1;
 function adminEsc(value) {
@@ -1749,7 +1873,9 @@ function adminDate(value) {
 	return Number.isNaN(d.getTime()) ? adminEsc(value) : d.toLocaleString();
 }
 function systemRequest(action, params = {}, method = 'GET') {
-	const url = new URL(SYSTEM_HANDLER, location.href);
+	const handler = SYSTEM_HANDLERS[action];
+	if (!handler) return Promise.reject(new Error('Unknown system action: ' + action));
+	const url = new URL(handler, location.href);
 	if (method === 'GET') { url.searchParams.set('action', action); Object.entries(params).forEach(([k,v]) => url.searchParams.set(k, v)); return adminFetch(url.toString()).then(r => r.json()).then(data => { if (!data || data.status !== 'success') throw new Error(data?.message || 'Request failed'); return data; }); }
 	const fd = toFormData(Object.assign({action}, params));
 	return adminFetch(url.toString(), {method:'POST', body:fd}).then(r => r.json()).then(data => { if (!data || data.status !== 'success') throw new Error(data?.message || 'Request failed'); return data; });
@@ -1757,21 +1883,66 @@ function systemRequest(action, params = {}, method = 'GET') {
 function loadAdminDashboard() {
 	systemRequest('dashboard').then(data => {
 		const s=data.stats;
-		[['dashUsers',s.users],['dashInterns',s.interns],['dashInternships',s.activeInternships],['dashSchoolsPrograms',`${s.schools} / ${s.programs}`],['dashArchived',s.archived]].forEach(([id,v])=>{const e=document.getElementById(id);if(e)e.textContent=Number(v).toLocaleString();});
+		[['dashUsers',s.users],['dashInterns',s.interns],['dashInternships',s.activeInternships],['dashArchived',s.archived]]
+  .forEach(([id,v])=>{const e=document.getElementById(id);if(e)e.textContent=Number(v).toLocaleString();});
+const sp=document.getElementById('dashSchoolsPrograms');
+if(sp) sp.textContent=`${Number(s.schools).toLocaleString()} / ${Number(s.programs).toLocaleString()}`;
 		const roles=document.getElementById('dashRoles'); if(roles) roles.innerHTML=data.roles.length?data.roles.map(r=>`<div class="admin-data-row"><span>${adminEsc(r.role)}</span><strong>${Number(r.total).toLocaleString()}</strong></div>`).join(''):'<div class="admin-data-empty">No user records.</div>';
 		const recent=document.getElementById('dashRecentUsers'); if(recent) recent.innerHTML=data.recent_users.length?data.recent_users.map(u=>`<div class="admin-data-row"><span>${adminEsc((u.user_first_name||'')+' '+(u.user_last_name||''))}<small>${adminEsc(u.user_email)} · ${adminEsc(u.user_role)}</small></span><small>${adminDate(u.user_date_created)}</small></div>`).join(''):'<div class="admin-data-empty">No accounts found.</div>';
 		const logs=document.getElementById('dashRecentLogs'); if(logs) logs.innerHTML=data.recent_logs.length?data.recent_logs.map(l=>`<div class="admin-data-row"><span>${adminEsc(l.userlog_type)}<small>${adminEsc((l.user_first_name||'Unknown user')+' '+(l.user_last_name||''))} · ${adminEsc(l.userlog_ip_address||'IP unavailable')}</small></span><small>${adminDate(l.userlog_timestamp)}</small></div>`).join(''):'<div class="admin-data-empty">No activity has been recorded.</div>';
 	}).catch(e=>{console.error(e); const el=document.getElementById('dashRecentLogs');if(el)el.textContent='Could not load dashboard data.';});
 }
 function loadSystemOverview() {
-	systemRequest('overview').then(data=>{
-		const summary=document.getElementById('dbOverviewSummary'); if(summary)summary.textContent=`${data.table_count} tables · ${Number(data.row_count).toLocaleString()} estimated rows · ${formatBytes(data.size_bytes)}`;
-		const mount=document.getElementById('dbTableOverview'); if(mount)mount.innerHTML=`<div class="system-table-wrap"><table class="system-table"><thead><tr><th>Table</th><th>Rows (estimate)</th><th>Size</th></tr></thead><tbody>${data.tables.map(t=>`<tr><td>${adminEsc(t.table_name)}</td><td>${Number(t.row_count).toLocaleString()}</td><td>${formatBytes(t.size_bytes)}</td></tr>`).join('')}</tbody></table></div>`;
-	}).catch(e=>{const m=document.getElementById('dbTableOverview');if(m)m.textContent=e.message;});
+	const btn = document.getElementById('refreshOverviewBtn');
+	const summary = document.getElementById('dbOverviewSummary');
+	const mount   = document.getElementById('dbTableOverview');
+	if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+	if (summary) summary.textContent = 'Loading…';
+
+	return systemRequest('overview').then(data => {
+		if (summary) {
+			summary.textContent = `${data.table_count} tables · ${Number(data.row_count).toLocaleString()} estimated rows · ${formatBytes(data.size_bytes)}`;
+		}
+		if (mount) {
+			const tables = Array.isArray(data.tables) ? data.tables : [];
+			if (!tables.length) {
+				mount.innerHTML = '<div class="admin-data-empty">No tables found in this database.</div>';
+			} else {
+				mount.innerHTML = `
+					<div class="system-table-wrap">
+						<table class="system-table">
+							<thead>
+								<tr>
+									<th>Table</th>
+									<th class="num">Rows (estimated)</th>
+									<th class="num">Size</th>
+								</tr>
+							</thead>
+							<tbody>
+								${tables.map(t => `
+									<tr>
+										<td><strong>${adminEsc(t.table_name)}</strong></td>
+										<td class="num">${Number(t.row_count).toLocaleString()}</td>
+										<td class="num">${formatBytes(t.size_bytes)}</td>
+									</tr>
+								`).join('')}
+							</tbody>
+						</table>
+					</div>
+				`;
+			}
+		}
+		toast('Database overview refreshed.', 'success');
+	}).catch(e => {
+		if (mount) mount.textContent = e.message;
+		toast(e.message, 'error');
+	}).finally(() => {
+		if (btn) { btn.disabled = false; btn.textContent = 'Refresh overview'; }
+	});
 }
 function formatBytes(bytes){bytes=Number(bytes)||0;if(!bytes)return '0 B';const units=['B','KB','MB','GB'];const i=Math.min(Math.floor(Math.log(bytes)/Math.log(1024)),3);return `${(bytes/Math.pow(1024,i)).toFixed(i?2:0)} ${units[i]}`;}
 function loadDataHealth(){const mount=document.getElementById('dataHealthResults');if(mount)mount.textContent='Checking records…';systemRequest('health').then(data=>{if(!mount)return;mount.innerHTML=data.checks.map(c=>`<div class="health-group"><h4>${adminEsc(c.label)} <span class="health-count ${c.count?'':'health-ok'}">${c.count}</span></h4>${c.count?c.rows.map(r=>`<div class="health-issue"><span>${adminEsc(r.label)}</span><span>#${adminEsc(r.id)}</span></div>`).join(''):'<div class="system-muted">No issues found.</div>'}</div>`).join('');}).catch(e=>{if(mount)mount.textContent=e.message;});}
-function downloadDatabaseBackup(){const btn=document.getElementById('downloadBackupBtn');if(btn){btn.disabled=true;btn.textContent='Generating…';}adminFetch(SYSTEM_HANDLER+'?action=backup',{method:'POST'}).then(async r=>{if(!r.ok)throw new Error(await r.text()||'Backup failed');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`riasz-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.sql`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);const s=document.getElementById('backupStatus');if(s)s.textContent='Backup generated and downloaded just now.';}).catch(e=>alert(e.message)).finally(()=>{if(btn){btn.disabled=false;btn.textContent='Download SQL backup';}});}
+function downloadDatabaseBackup(){const btn=document.getElementById('downloadBackupBtn');if(btn){btn.disabled=true;btn.textContent='Generating…';}adminFetch(SYSTEM_HANDLERS.backup+'?action=backup',{method:'POST'}).then(async r=>{if(!r.ok)throw new Error(await r.text()||'Backup failed');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`riasz-backup-${new Date().toISOString().replace(/[:.]/g,'-')}.sql`;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);const s=document.getElementById('backupStatus');if(s)s.textContent='Backup generated and downloaded just now.';}).catch(e=>alert(e.message)).finally(()=>{if(btn){btn.disabled=false;btn.textContent='Download SQL backup';}});}
 function previewSystemCleanup(){const mount=document.getElementById('cleanupPreview');if(mount)mount.textContent='Calculating…';systemRequest('cleanup_preview',{},'POST').then(data=>{if(!mount)return;const rows=Object.entries(data.counts);mount.innerHTML=`<p><strong>${data.total.toLocaleString()}</strong> expired/stale records eligible for removal:</p><ul>${rows.map(([k,v])=>`<li>${adminEsc(k)}: ${Number(v).toLocaleString()}</li>`).join('')}</ul><button type="button" class="btn btn-danger btn-sm" ${data.total?'':'disabled'} onclick="runSystemCleanup()">Confirm cleanup</button>`;}).catch(e=>{if(mount)mount.textContent=e.message;});}
 function runSystemCleanup(){if(!confirm('Permanently delete the expired password resets, expired one-time passwords, and rate-limit records older than 30 days?'))return;systemRequest('cleanup_run',{},'POST').then(d=>{alert(`${d.total} records removed.`);previewSystemCleanup();loadSystemOverview();}).catch(e=>alert(e.message));}
 function revokeResetLinks(){if(!confirm('Revoke every unused password-reset link? Users will need a new reset link.'))return;systemRequest('revoke_resets',{},'POST').then(d=>alert(`${d.deleted} reset link(s) revoked.`)).catch(e=>alert(e.message));}

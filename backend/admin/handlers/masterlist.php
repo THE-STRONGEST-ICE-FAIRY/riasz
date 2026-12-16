@@ -1,15 +1,15 @@
 <?php
-// Set to false in production so errors aren't shown to users.
 $debug = true;
 ini_set('display_errors', $debug ? 1 : 0);
 error_reporting(E_ALL);
 
-require __DIR__ . '/require_admin.php';   // admins only; provides $conn and $ADMIN
+require __DIR__ . '/../require_admin.php';
 
+$ADMIN_ID = (int) $ADMIN['user_id'];
 $action = $_POST['action'] ?? $_GET['action'] ?? '';
 
-// Everything except reading data must be a POST request.
-$readOnlyActions = ['get_schools', 'get_all_data', 'get_schools_table'];
+// Reads can be GET; writes must be POST.
+$readOnlyActions = ['get_schools', 'get_all_data', 'get_schools_table', 'load_schools', 'load_programs', 'whoami'];
 if (!in_array($action, $readOnlyActions, true) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);
     echo "Method not allowed.";
@@ -26,14 +26,32 @@ try {
     switch ($action) {
 
         case 'whoami':
-            // Reaching this line already proves the caller is an active admin (see require_admin.php).
             header('Content-Type: application/json');
-            echo json_encode(['status' => 'success', 'user' => ['id' => (int)$ADMIN['user_id'], 'email' => $ADMIN['user_email']]]);
+            echo json_encode([
+                'status' => 'success',
+                'user' => ['id' => (int)$ADMIN['user_id'], 'email' => $ADMIN['user_email']],
+            ]);
             break;
 
         case 'get_schools':
             header('Content-Type: application/json');
             $stmt = $conn->query("SELECT school_id AS id, school_name FROM schools ORDER BY school_name ASC");
+            echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
+            break;
+
+        case 'load_schools':
+            // Legacy shape used by the Add User form. Same data as get_schools.
+            header('Content-Type: application/json');
+            $stmt = $conn->query("SELECT school_id, school_name FROM schools ORDER BY school_name ASC");
+            echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
+            break;
+
+        case 'load_programs':
+            header('Content-Type: application/json');
+            $sid = (int)($_GET['school_id'] ?? $_POST['school_id'] ?? 0);
+            if ($sid <= 0) { echo json_encode([]); break; }
+            $stmt = $conn->prepare("SELECT program_id, program_name FROM programs WHERE school_id = ? ORDER BY program_name ASC");
+            $stmt->execute([$sid]);
             echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
             break;
 
@@ -45,7 +63,6 @@ try {
                 LEFT JOIN programs p ON s.school_id = p.school_id
                 ORDER BY s.school_name, p.program_name
             ");
-
             $data = [];
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $sid = $row['school_id'];
@@ -53,19 +70,21 @@ try {
                     $data[$sid] = [
                         'school_id'   => $row['school_id'],
                         'school_name' => $row['school_name'],
-                        'programs'    => []
+                        'programs'    => [],
                     ];
                 }
                 if (!empty($row['program_id'])) {
                     $data[$sid]['programs'][] = [
                         'program_id'   => $row['program_id'],
-                        'program_name' => $row['program_name']
+                        'program_name' => $row['program_name'],
                     ];
                 }
             }
             echo json_encode(array_values($data));
             break;
 
+        // ... get_schools_table — copy verbatim from admin_handler.php, lines ~80–150,
+        //     no changes needed. Keep the entire block.
         case 'get_schools_table':
             header('Content-Type: application/json');
             $schools  = $conn->query("SELECT school_id, school_name FROM schools ORDER BY school_name ASC")->fetchAll(PDO::FETCH_ASSOC);
@@ -139,10 +158,12 @@ try {
             echo json_encode(array_values($byId));
             break;
 
+        // ---- Writes: every branch below gains a trailing admin_log() ----
+
         case 'delete_schools':
             $raw = $_POST['ids'] ?? [];
             if (!is_array($raw)) $raw = [$raw];
-            $ids = array_values(array_unique(array_filter(array_map('intval', $raw), function ($i) { return $i > 0; })));
+            $ids = array_values(array_unique(array_filter(array_map('intval', $raw), fn($i) => $i > 0)));
             if (!$ids) fail("No schools selected.");
             if (count($ids) > 500) fail("Too many schools selected at once.");
 
@@ -157,6 +178,7 @@ try {
                 $conn->rollBack();
                 throw $e;
             }
+            admin_log($conn, $ADMIN_ID, 'admin:delete_schools', ['ids' => $ids]);
             echo count($ids) . " school(s) deleted.";
             break;
 
@@ -170,8 +192,7 @@ try {
 
             $conn->beginTransaction();
             try {
-                $stmt = $conn->prepare("INSERT INTO schools (school_name) VALUES (:name)");
-                $stmt->execute(['name' => $name]);
+                $conn->prepare("INSERT INTO schools (school_name) VALUES (:name)")->execute(['name' => $name]);
                 $newSchoolId = $conn->lastInsertId();
 
                 $optPrograms = $_POST['optional_programs'] ?? [];
@@ -191,6 +212,7 @@ try {
                 $conn->rollBack();
                 throw $e;
             }
+            admin_log($conn, $ADMIN_ID, 'admin:add_school', ['school_id' => (int)$newSchoolId, 'name' => $name]);
             echo "School added successfully.";
             break;
 
@@ -203,8 +225,9 @@ try {
             $stmt->execute(['name' => $name, 'sid' => $school_id]);
             if ($stmt->fetchColumn() > 0) fail("That program already exists for this school.", 409);
 
-            $stmt = $conn->prepare("INSERT INTO programs (program_name, school_id) VALUES (:name, :school_id)");
-            $stmt->execute(['name' => $name, 'school_id' => $school_id]);
+            $conn->prepare("INSERT INTO programs (program_name, school_id) VALUES (:name, :school_id)")
+                 ->execute(['name' => $name, 'school_id' => $school_id]);
+            admin_log($conn, $ADMIN_ID, 'admin:add_program', ['program_id' => (int)$conn->lastInsertId(), 'school_id' => $school_id, 'name' => $name]);
             echo "Program added successfully.";
             break;
 
@@ -217,8 +240,9 @@ try {
             $stmt->execute(['name' => $name, 'id' => $id]);
             if ($stmt->fetchColumn() > 0) fail("Another school already has that name.", 409);
 
-            $stmt = $conn->prepare("UPDATE schools SET school_name = :name WHERE school_id = :id");
-            $stmt->execute(['name' => $name, 'id' => $id]);
+            $conn->prepare("UPDATE schools SET school_name = :name WHERE school_id = :id")
+                 ->execute(['name' => $name, 'id' => $id]);
+            admin_log($conn, $ADMIN_ID, 'admin:edit_school', ['school_id' => $id, 'name' => $name]);
             echo "School updated.";
             break;
 
@@ -227,8 +251,9 @@ try {
             $name = trim($_POST['program_name'] ?? '');
             if ($id <= 0 || $name === '') fail("Program name cannot be empty.");
 
-            $stmt = $conn->prepare("UPDATE programs SET program_name = :name WHERE program_id = :id");
-            $stmt->execute(['name' => $name, 'id' => $id]);
+            $conn->prepare("UPDATE programs SET program_name = :name WHERE program_id = :id")
+                 ->execute(['name' => $name, 'id' => $id]);
+            admin_log($conn, $ADMIN_ID, 'admin:edit_program', ['program_id' => $id, 'name' => $name]);
             echo "Program updated.";
             break;
 
@@ -238,29 +263,27 @@ try {
 
             $conn->beginTransaction();
             try {
-                $stmt = $conn->prepare("DELETE FROM programs WHERE school_id = :id");
-                $stmt->execute(['id' => $id]);
-                $stmt = $conn->prepare("DELETE FROM schools WHERE school_id = :id");
-                $stmt->execute(['id' => $id]);
+                $conn->prepare("DELETE FROM programs WHERE school_id = :id")->execute(['id' => $id]);
+                $conn->prepare("DELETE FROM schools WHERE school_id = :id")->execute(['id' => $id]);
                 $conn->commit();
             } catch (PDOException $e) {
                 $conn->rollBack();
                 throw $e;
             }
+            admin_log($conn, $ADMIN_ID, 'admin:delete_school', ['school_id' => $id]);
             echo "School deleted.";
             break;
 
         case 'delete_program':
             $id = intval($_POST['program_id'] ?? 0);
             if ($id <= 0) fail("Invalid program.");
-
-            $stmt = $conn->prepare("DELETE FROM programs WHERE program_id = :id");
-            $stmt->execute(['id' => $id]);
+            $conn->prepare("DELETE FROM programs WHERE program_id = :id")->execute(['id' => $id]);
+            admin_log($conn, $ADMIN_ID, 'admin:delete_program', ['program_id' => $id]);
             echo "Program deleted.";
             break;
 
         default:
-            fail("Unknown action.");
+            fail("Unknown action.", 404);
     }
 } catch (PDOException $e) {
     if ($e->getCode() === '23000') {

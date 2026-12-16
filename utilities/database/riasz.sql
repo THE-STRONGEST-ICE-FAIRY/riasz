@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Dec 02, 2026 at 03:37 PM
+-- Generation Time: Dec 03, 2026 at 05:10 AM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.30
 
@@ -519,20 +519,7 @@ CREATE TABLE `passwordresets` (
 --
 
 INSERT INTO `passwordresets` (`passreset_id`, `schooluser_id`, `passreset_token`, `passreset_date_created`, `passreset_date_expiry`, `passreset_is_used`) VALUES
-(40, 109, 'd21597c323b819722abf5d46b2c7094df3a0b648fd0507be7c244f96755b1c0a', '2026-11-13 13:20:24', '2026-11-14 13:20:24', 0),
-(42, 111, '219d7633005ed27602dfd96526578721471ac640e14e0122d8b7c5c00f70cc00', '2026-11-14 09:21:21', '2026-11-15 09:21:21', 0),
-(43, 112, 'a8023200193a55f20bd11be0db5226089cae48b55405d3c7b7db5c3d536a4adb', '2026-11-14 09:32:50', '2026-11-15 09:32:50', 0),
-(44, 113, '6daaf62b7f820cf0af02f491c5b24ed1708c85ee7caada438a1a851279db7978', '2026-11-14 09:54:05', '2026-11-15 09:54:05', 0),
-(45, 114, '6ae5f56282c2c2b284ce1431a236a56ca6728ce191e03039a4aab3b56ccdb3f6', '2026-11-14 09:54:45', '2026-11-15 09:54:45', 0),
-(46, 115, '1733082e28235be74b7cb45d9cb48ef5c7f73fd922e1ab7b0b96fac81a954373', '2026-11-14 09:55:18', '2026-11-15 09:55:18', 0),
-(47, 116, '1ebb48067c80705762cc67f26d5135345dba2dbfdb23c512281a512d3346227f', '2026-11-14 10:08:42', '2026-11-15 10:08:42', 0),
-(48, 117, '0610da00c917a2c0c10dadb72ff8486afe8324233a53714215bd0e892d0b2eac', '2026-11-14 10:10:06', '2026-11-15 10:10:06', 0),
-(49, 118, '117cc3724e4ffc4fc8e56c4ea56bf4cd08395944c0a06a3f94950f4400e6313d', '2026-11-14 10:10:48', '2026-11-15 10:10:48', 0),
-(50, 119, 'a0f6882e80fe032038fe42f1d5d920d8dd5a94cb7b269a22010e7eb0469bcea4', '2026-11-14 10:11:23', '2026-11-15 10:11:23', 0),
-(51, 120, '2440df47f17efe9c3c22d584a22e6f9ca4516846330750de2b72807de0428380', '2026-11-14 10:13:14', '2026-11-15 10:13:14', 0),
-(52, 121, '1ab12f0a08ab828ac83a693e2c5dc93f967d341cb2636253394eca452f7a97b3', '2026-11-14 10:13:57', '2026-11-15 10:13:57', 0),
-(55, 122, 'a6daa8972380e60e485dd10248939bf700a32beb0dd0c4282a51a9ec87e91755', '2026-12-01 11:23:58', '2026-12-01 19:38:58', 0),
-(57, 123, '52efd818de772a279cb967f3e63a4a07e194f1ae9feb19141931013ebd74c92c', '2026-12-02 15:27:17', '2026-12-02 23:42:17', 1);
+(62, 124, '3f1c7ffda73dc6b3af9a5c57acfb6b88fc2cf0294be2f07dbd1f61d263ca1611', '2026-12-03 04:53:52', '2026-12-04 12:53:52', 1);
 
 -- --------------------------------------------------------
 
@@ -613,9 +600,15 @@ INSERT INTO `ratelimits` (`rl_id`, `rl_key`, `rl_created`) VALUES
 (8, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-01 19:17:38'),
 (10, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-01 19:23:57'),
 (12, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-02 23:27:17'),
+(14, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-03 10:35:21'),
+(16, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-03 11:42:46'),
+(20, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-03 11:51:35'),
 (9, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-01 19:17:38'),
 (11, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-01 19:23:57'),
-(13, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-02 23:27:17');
+(13, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-02 23:27:17'),
+(15, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 10:35:22'),
+(17, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 11:42:47'),
+(21, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 11:51:35');
 
 -- --------------------------------------------------------
 
@@ -718,7 +711,8 @@ INSERT INTO `schoolusers` (`schooluser_id`, `user_id`, `schooluser_given_id`, `s
 (120, 161, 'robertb@test.test', NULL, NULL),
 (121, 162, 'lizam@test.test', NULL, NULL),
 (122, 163, 'jvaquino@student.apc.edu.ph', '$2y$10$jvJFtm6fE6qTmo48nRXHFeuNZEEgQNi1nl/H9h6SHf3ziJG8Bjow6', 'uploads/profilephotos/1796216751_chara_haruka3 - Copy.jpg'),
-(123, 164, 'riasadmin@apc.edu.ph', '$2y$10$8/bZtodAsvK6HV154oRwnOUy2SPhte1ttF87nLTCYpode44W9eRTC', NULL);
+(123, 164, 'riasadmin@apc.edu.ph', '$2y$10$rE8JF2JJq7CV8eYkn9y5xeGt/vp0j7oOTeLp03GTpaMTHsv1phJVq', NULL),
+(124, 165, 'riasofficer@apc.edu.ph', '$2y$10$UvcqWyOD1c3EgcUCwQxw8uRzy0/ny8tzFUTyWj/gHN3zPey3VxtTC', NULL);
 
 -- --------------------------------------------------------
 
@@ -824,7 +818,11 @@ CREATE TABLE `userlogs` (
 
 INSERT INTO `userlogs` (`userlog_id`, `user_id`, `userlog_type`, `userlog_timestamp`, `userlog_ip_address`, `userlog_device_info`) VALUES
 (1, 163, 'login', '2026-12-01 11:22:46', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
-(2, 164, 'login', '2026-12-02 15:28:07', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36');
+(2, 164, 'login', '2026-12-02 15:28:07', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(3, 164, 'login', '2026-12-03 03:49:06', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(4, 164, 'admin:database_backup', '2026-12-03 03:53:20', '::1', '{\"database\":\"riasz\",\"tables\":48}'),
+(5, 164, 'admin:housekeeping_cleanup', '2026-12-03 04:06:45', '::1', '{\"passwordresets\":14,\"onetimepasswords\":0,\"ratelimits\":0}'),
+(6, 164, 'admin:create_user', '2026-12-03 04:53:53', '::1', '{\"user_id\":165,\"email\":\"riasofficer@apc.edu.ph\",\"role\":\"officer\"}');
 
 -- --------------------------------------------------------
 
@@ -861,7 +859,8 @@ INSERT INTO `users` (`user_id`, `user_first_name`, `user_last_name`, `user_email
 (161, 'Robert Nelson', 'Besana', 'robertb@test.test', '2026-11-14 10:13:14', '2026-11-14 10:13:14', 'executive', 0),
 (162, 'Liza', 'Mapagu', 'lizam@test.test', '2026-11-14 10:13:57', '2026-11-14 10:13:57', 'program', 0),
 (163, 'Julius Anton', 'Aquino', 'jvaquino@student.apc.edu.ph', '2026-11-14 10:35:19', '2026-12-02 15:05:07', 'intern', 0),
-(164, 'Rias', 'Admin', 'riasadmin@apc.edu.ph', '2026-12-02 15:24:24', '2026-12-02 15:24:24', 'admin', 0);
+(164, 'Rias', 'Admin', 'riasadmin@apc.edu.ph', '2026-12-02 15:24:24', '2026-12-02 15:24:24', 'admin', 0),
+(165, 'Rias', 'Officer', 'riasofficer@apc.edu.ph', '2026-12-03 04:53:52', '2026-12-03 04:53:52', 'officer', 0);
 
 --
 -- Indexes for dumped tables
@@ -1410,7 +1409,7 @@ ALTER TABLE `onetimepasswords`
 -- AUTO_INCREMENT for table `passwordresets`
 --
 ALTER TABLE `passwordresets`
-  MODIFY `passreset_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=58;
+  MODIFY `passreset_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=63;
 
 --
 -- AUTO_INCREMENT for table `programdirectors`
@@ -1428,7 +1427,7 @@ ALTER TABLE `programs`
 -- AUTO_INCREMENT for table `ratelimits`
 --
 ALTER TABLE `ratelimits`
-  MODIFY `rl_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=14;
+  MODIFY `rl_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
 
 --
 -- AUTO_INCREMENT for table `reportformats`
@@ -1458,7 +1457,7 @@ ALTER TABLE `schools`
 -- AUTO_INCREMENT for table `schoolusers`
 --
 ALTER TABLE `schoolusers`
-  MODIFY `schooluser_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=124;
+  MODIFY `schooluser_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=125;
 
 --
 -- AUTO_INCREMENT for table `sendassessments`
@@ -1500,13 +1499,13 @@ ALTER TABLE `supervisors`
 -- AUTO_INCREMENT for table `userlogs`
 --
 ALTER TABLE `userlogs`
-  MODIFY `userlog_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `userlog_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `user_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=165;
+  MODIFY `user_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=166;
 
 --
 -- Constraints for dumped tables

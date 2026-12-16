@@ -10,6 +10,7 @@
     <script src="officer_scripts.js" defer></script>
     <link rel="stylesheet" href="officer_styles.css">
     <link rel="stylesheet" href="officer_masterlist.css">
+    <link rel="stylesheet" href="officer_pages.css">
 </head>
 <body>
     <header>
@@ -26,7 +27,7 @@
                 <i data-lucide="bell" style="width: 20px; height: 20px;"></i>
             </button>
             <div class="profile-container" id="profileMenu">
-                <div class="profile-circle" id="profileTrigger"></div>
+                <div class="profile-circle" id="profileTrigger">OF</div>
                 <div class="profile-panel" id="profilePanel">
                     <button class="logout-btn" onclick="handleLogout()">
                         <i data-lucide="log-out" style="width: 16px; height: 16px;"></i>
@@ -58,6 +59,10 @@
                     <div class="icon-container"><i data-lucide="clipboard-list" style="width: 20px; height: 20px;"></i></div>
                     <span class="sidebar-text">Rubrics</span>
                 </button>
+                <button data-page="progress" class="sidebar-item">
+                    <div class="icon-container"><i data-lucide="trending-up" style="width: 20px; height: 20px;"></i></div>
+                    <span class="sidebar-text">Progress</span>
+                </button>
                 <button data-page="reports" class="sidebar-item">
                     <div class="icon-container"><i data-lucide="bar-chart-2" style="width: 20px; height: 20px;"></i></div>
                     <span class="sidebar-text">Reports</span>
@@ -77,28 +82,52 @@
         <section id="dashboard" class="active">
             <h1>Dashboard Overview</h1>
 
-            <div class="stats-grid">
+            <div class="stats-grid four">
                 <div class="stat-card">
-                    <p class="stat-label">Total Revenue</p>
-                    <h3 class="stat-value">$54,230</h3>
-                    <p class="stat-trend trend-up">
-                        <i data-lucide="trending-up" style="width: 16px; height: 16px;"></i> +12.5% vs last month
-                    </p>
+                    <p class="stat-label">Total Interns</p>
+                    <h3 class="stat-value" id="dashTotalInterns">—</h3>
+                    <p class="stat-trend trend-blue" id="dashTotalInternsSub">Loading…</p>
                 </div>
                 <div class="stat-card">
-                    <p class="stat-label">Active Users</p>
-                    <h3 class="stat-value">1,284</h3>
-                    <p class="stat-trend trend-blue">
-                        <i data-lucide="user-check" style="width: 16px; height: 16px;"></i> 48 currently online
-                    </p>
+                    <p class="stat-label">Deployed</p>
+                    <h3 class="stat-value" id="dashDeployed">—</h3>
+                    <p class="stat-trend trend-up" id="dashDeployedSub">Loading…</p>
                 </div>
                 <div class="stat-card">
-                    <p class="stat-label">Project Completion</p>
-                    <h3 class="stat-value">87%</h3>
-                    <div class="progress-bar-bg">
-                        <div class="progress-bar-fill" style="width: 87%"></div>
+                    <p class="stat-label">Companies</p>
+                    <h3 class="stat-value" id="dashCompanies">—</h3>
+                    <p class="stat-trend" id="dashCompaniesSub">Loading…</p>
+                </div>
+                <div class="stat-card">
+                    <p class="stat-label">Supervisors</p>
+                    <h3 class="stat-value" id="dashSupervisors">—</h3>
+                    <p class="stat-trend" id="dashSupervisorsSub">Loading…</p>
+                </div>
+            </div>
+
+            <div class="dash-grid">
+                <div class="panel">
+                    <div class="panel-head">
+                        <h3>Upcoming events</h3>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="loadDashboardEvents()">Refresh</button>
                     </div>
+                    <div id="dashEvents"></div>
                 </div>
+                <div class="panel">
+                    <div class="panel-head">
+                        <h3>Recent activity</h3>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="loadDashboardActivity()">Refresh</button>
+                    </div>
+                    <div id="dashActivity"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-head">
+                    <h3>Deployment and grading overview</h3>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="showPage('progress')">View full progress</button>
+                </div>
+                <div id="dashProgress"></div>
             </div>
         </section>
 
@@ -112,6 +141,9 @@
                     <button type="button" class="btn btn-primary" data-act="add-companies">+ Add companies</button>
                     <button type="button" class="btn btn-outline" data-ml-view="supervisors">
                         <i data-lucide="user-cog" style="width: 16px; height: 16px;"></i> Supervisors
+                    </button>
+                    <button type="button" class="btn btn-outline" data-ml-view="users">
+                        <i data-lucide="shield" style="width: 16px; height: 16px;"></i> Users
                     </button>
                 </div>
 
@@ -198,6 +230,25 @@
                 <div id="supervisorTableMount"></div>
             </div>
 
+            <!-- ===== Users masterlist page (view-only except own row) ===== -->
+            <div class="ml-view" id="ml-users">
+                <div class="page-head">
+                    <button type="button" class="btn btn-outline" data-ml-view="home">&larr; Back to Masterlist</button>
+                    <h1>Users</h1>
+                    <div class="head-actions">
+                        <button type="button" class="btn btn-outline" onclick="openOfficerMyProfile()" title="Jump to your own account">
+                            <i data-lucide="user-circle" style="width: 15px; height: 15px;"></i> My Profile
+                        </button>
+                    </div>
+                </div>
+                <p class="muted small page-note">
+                    This list shows officers, program directors, executive directors, and admins.
+                    Interns and supervisors are managed from the Interns and Companies pages.
+                    Only your own row is editable.
+                </p>
+                <div id="userTableMount"></div>
+            </div>
+
             <!-- ===== Bulk Add page ===== -->
             <div class="ml-view" id="ml-bulk-add">
                 <div class="page-head">
@@ -244,10 +295,8 @@
                         </div>
                     </div>
 
-                    <!-- Server-side row errors from the last save attempt -->
                     <div class="bulk-errors" id="bulkErrorBox" hidden></div>
 
-                    <!-- Spreadsheet Table View -->
                     <div id="bulkTableViewWrap" class="dt-wrap" style="max-height: 62vh;">
                         <table class="dt-table dt-standard bulk-grid-table" id="bulkTable">
                             <thead>
@@ -258,7 +307,6 @@
                         <datalist id="bulkSchoolList"></datalist>
                     </div>
 
-                    <!-- Plaintext Monospaced Editor View -->
                     <div id="bulkTextViewWrap" style="display:none; padding: 16px 20px;">
                         <div class="small muted" style="margin-bottom: 8px;">
                             Edit comma-separated values directly (wrap a value in "double quotes" if it contains a comma). Keep the first line as column headers for reference.
@@ -274,34 +322,121 @@
             </div>
         </section>
 
-        <!-- Rubrics Section -->
         <section id="rubrics">
-            <h1>Rubrics Section</h1>
-            <div style="background: white; padding: 32px; border-radius: 12px; border: 1px solid #e5e7eb; height: 384px; display: flex; align-items: center; justify-content: center;">
-                <div style="text-align: center;">
-                    <i data-lucide="clipboard-list" style="width: 64px; height: 64px; color: #e5e7eb; margin-bottom: 16px;"></i>
-                    <p style="color: #6b7280;">Rubrics management system loading...</p>
+            <h1>Rubrics</h1>
+
+            <div class="panel">
+                <div class="panel-head"><h3>Filters</h3></div>
+                <div class="filter-row">
+                    <label>Academic year
+                        <select id="rubricsYear"><option value="">All years</option></select>
+                    </label>
+                    <label>Internship year
+                        <select id="rubricsInternYear"><option value="">All years</option></select>
+                    </label>
+                    <label>School
+                        <select id="rubricsSchool"><option value="">All schools</option></select>
+                    </label>
+                    <label>Program
+                        <select id="rubricsProgram" disabled><option value="">All programs</option></select>
+                    </label>
+                    <button type="button" class="btn btn-primary" onclick="loadRubrics()">Proceed</button>
+                </div>
+                <p class="muted small" style="margin-top:8px;">COs and Evaluation Forms are not currently tied to a program in the schema, so the program filter applies to Student Outcomes and Mappings only.</p>
+            </div>
+
+            <div class="rubrics-modes" id="rubricsModes" hidden>
+                <button type="button" class="btn btn-outline rubrics-mode-btn" data-rubrics-mode="view">View and Edit</button>
+                <button type="button" class="btn btn-outline rubrics-mode-btn" data-rubrics-mode="mapping">Mapping</button>
+            </div>
+
+            <div id="rubricsViewMode" hidden>
+                <div class="tabs">
+                    <button type="button" class="tab-btn active" data-rubrics-tab="forms">Evaluation Forms</button>
+                    <button type="button" class="tab-btn" data-rubrics-tab="cos">Course Outcomes</button>
+                    <button type="button" class="tab-btn" data-rubrics-tab="sos">Student Outcomes</button>
+                </div>
+                <div id="rubricsFormsTab" class="tab-content">
+                    <div class="panel-head">
+                        <h3>Evaluation Forms</h3>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="createAssessment()">+ Create new</button>
+                    </div>
+                    <div id="assessmentsMount"></div>
+                </div>
+                <div id="rubricsCOsTab" class="tab-content" hidden>
+                    <div class="panel-head">
+                        <h3>Course Outcomes</h3>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="createCO()">+ Create new</button>
+                    </div>
+                    <div id="cosMount"></div>
+                </div>
+                <div id="rubricsSOsTab" class="tab-content" hidden>
+                    <div class="panel-head">
+                        <h3>Student Outcomes</h3>
+                        <span class="muted small">View only — managed by Program Directors</span>
+                    </div>
+                    <div id="sosMount"></div>
+                </div>
+            </div>
+
+            <div id="rubricsMappingMode" hidden>
+                <div class="panel">
+                    <div class="panel-head">
+                        <h3>Assessment ↔ Course Outcome ↔ Student Outcome</h3>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="createMapping()">+ Add mapping</button>
+                    </div>
+                    <p class="muted small">Mappings link an assessment question to a Course Outcome and to a Student Outcome. Validated mappings are stored for accreditation reporting.</p>
+                    <div id="mappingsMount"></div>
                 </div>
             </div>
         </section>
 
-        <!-- Reports Section -->
-        <section id="reports">
-            <h1>Reports Section</h1>
-            <div style="max-width: 100%; background: white; border-radius: 12px; border: 1px solid #e5e7eb; padding: 24px;">
-                <div style="border-left: 2px solid #e5e7eb; padding-left: 20px; margin-left: 10px;">
-                    <div style="position: relative; margin-bottom: 24px;">
-                        <div style="position: absolute; left: -27px; top: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--header-bg);"></div>
-                        <p style="font-weight: 600; font-size: 14px;">System backup completed</p>
-                        <p style="font-size: 12px; color: #6b7280;">2 hours ago &bull; Server #1</p>
-                    </div>
+        <section id="progress">
+            <h1>Progress</h1>
+
+            <div class="panel">
+                <div class="panel-head"><h3>Filters</h3></div>
+                <div class="filter-row">
+                    <label>Academic year
+                        <select id="progressYear"><option value="">All years</option></select>
+                    </label>
+                    <label>School
+                        <select id="progressSchool"><option value="">All schools</option></select>
+                    </label>
+                    <label>Program
+                        <select id="progressProgram" disabled><option value="">All programs</option></select>
+                    </label>
+                    <button type="button" class="btn btn-primary" onclick="loadProgress()">Proceed</button>
                 </div>
             </div>
+
+            <div class="stats-grid four" id="progressStats"></div>
+
+            <div class="dash-grid">
+                <div class="panel">
+                    <div class="panel-head"><h3>Deployment by school</h3></div>
+                    <div id="progressBySchool"></div>
+                </div>
+                <div class="panel">
+                    <div class="panel-head"><h3>Grading status</h3></div>
+                    <div id="progressGrading"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="reports">
+            <div class="page-head">
+                <h1>Reports</h1>
+                <div class="head-actions">
+                    <button type="button" class="btn btn-primary" onclick="openCreateReport()">+ Create Report</button>
+                </div>
+            </div>
+
+            <div id="reportsMount"></div>
         </section>
 
     </main>
 
-    <!-- Generic dialog (view details, edit forms, department manager) -->
     <div class="modal-backdrop" id="dynModal" hidden>
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dynTitle">
             <div class="modal-head">
@@ -312,7 +447,6 @@
         </div>
     </div>
 
-    <!-- Second dialog that stacks on top of the first (department / supervisor forms) -->
     <div class="modal-backdrop" id="subModal" hidden>
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="subTitle">
             <div class="modal-head">
@@ -325,7 +459,6 @@
 
     <div id="toastHost" aria-live="polite"></div>
 
-    <!-- Footer -->
     <footer>
         <div class="footer-left">
             Copyright &copy; 2026 <a href="https://www.apc.edu.ph" target="_blank" class="footer-link-apc">Asia Pacific College</a>. All rights reserved.

@@ -86,7 +86,8 @@ try {
     $errors = ['Something went wrong. Please try again.'];
 }
 
-$minLen = PASSWORD_MIN_LENGTH;
+$minLen   = PASSWORD_MIN_LENGTH;
+$maxBytes = PASSWORD_MAX_BYTES;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -96,7 +97,9 @@ $minLen = PASSWORD_MIN_LENGTH;
   <meta name="robots" content="noindex, nofollow">
   <title>Set Password | Rams Internship Assessment System</title>
   <link href="https://fonts.googleapis.com/css2?family=Lora:wght@400;600&family=Inria+Serif:wght@400;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/modal.css">
+  <link rel="stylesheet" href="css/auth.css">
   <link rel="icon" type="image/png" href="../../assets/rias_icon.png">
 </head>
 <body>
@@ -112,7 +115,7 @@ $minLen = PASSWORD_MIN_LENGTH;
 <?php if ($state === 'done'): ?>
       <h1 class="modal-title">Password updated</h1>
       <p class="notice notice-ok" role="status">Your password was set successfully. You can now sign in.</p>
-      <a class="btn btn-primary btn-link" href="../../pages/login/login.php">Go to Sign In</a>
+      <a class="btn btn-primary btn-link" href="login.php">Go to Sign In</a>
 
 <?php elseif ($state === 'form'): ?>
       <h1 class="modal-title">Set your password</h1>
@@ -126,20 +129,26 @@ $minLen = PASSWORD_MIN_LENGTH;
       </div>
 <?php endif; ?>
 
-      <form method="post" action="" id="reset-form" novalidate>
+      <form method="post" action="" id="reset-form" data-email="<?= e($reset['user_email']) ?>" novalidate>
         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
 
         <div class="input-group">
           <label for="password">New password</label>
           <div class="input-wrapper">
-            <input type="password" id="password" name="password" minlength="<?= $minLen ?>" autocomplete="new-password" required>
+            <input type="password" id="password" name="password"
+                   minlength="<?= $minLen ?>" data-max-bytes="<?= $maxBytes ?>"
+                   autocomplete="new-password" required>
             <button type="button" class="input-icon toggle-password" aria-label="Show new password" data-target="password"
                     data-label-show="Show new password" data-label-hide="Hide new password"
                     data-src-show="../../assets/login_password_show.png" data-src-hide="../../assets/login_password.png">
               <img src="../../assets/login_password.png" alt="">
             </button>
           </div>
-          <span class="hint" id="length-hint">At least <?= $minLen ?> characters.</span>
+          <span class="hint" id="length-hint">
+            At least <?= $minLen ?> characters. Don't use your email, common or breached passwords,
+            or obvious repeats/sequences like <code>1111</code> or <code>1234</code>.
+          </span>
+          <span class="error" id="password-error" aria-live="polite"></span>
         </div>
 
         <div class="input-group">
@@ -162,7 +171,7 @@ $minLen = PASSWORD_MIN_LENGTH;
       <h1 class="modal-title">Link not valid</h1>
       <p class="notice notice-error" role="alert">This link is invalid, expired, or has already been used.</p>
       <p class="subtitle">Request a new one with <em>Forgot Password?</em> on the sign-in page.</p>
-      <a class="btn btn-primary btn-link" href="../../pages/login/login.php">Back to Sign In</a>
+      <a class="btn btn-primary btn-link" href="login.php">Back to Sign In</a>
 <?php endif; ?>
     </div>
     <div class="reset-branding" aria-hidden="true">

@@ -6,29 +6,70 @@ const API_INTERNS = 'api_interns.php';
 const API_COMPANIES = 'api_companies.php';
 const API_DEPTS = 'api_departments_supervisors.php';
 const API_LOOKUPS = 'api_lookups.php';
+const API_PROGRESS = 'api_progress.php';
+const API_RUBRICS = 'api_rubrics.php';
+const API_REPORTS = 'api_reports.php';
+const API_OFFICER_USERS = 'officer_users.php';
+const CHANGE_PASSWORD_URL = '../login/changepassword.php';
 
-// Every officer endpoint answers with JSON. Both helpers return the parsed
-// body and throw a readable Error if the server sent something else.
+const ROLE_LABELS = { officer: 'Officer', program: 'Program Director', executive: 'Executive Director', admin: 'Admin' };
+
+// Tab-aware: every request carries this tab's tabId so the server can pick
+// the correct account out of $_SESSION['accounts'][tabId]. Set by app.js on
+// the login page in this same tab (sessionStorage is per-tab).
+function getTabId() {
+    try { return sessionStorage.getItem('tabId') || ''; } catch (e) { return ''; }
+}
+
+function withTabId(url) {
+    const tid = getTabId();
+    if (!tid) return url;
+    // don't double-add if already present
+    if (/[?&]tabId=/.test(url)) return url;
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'tabId=' + encodeURIComponent(tid);
+}
+
 function apiRequest(url, payload) {
-	const opts = payload === undefined ? {} : {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify(payload)
-	};
-	return fetch(url, opts).then(async res => {
-		const text = await res.text();
-		try {
-			return JSON.parse(text);
-		} catch (e) {
-			console.error('Invalid JSON from server:', text);
-			throw new Error(res.ok ? 'The server sent an unexpected response.' : 'HTTP ' + res.status);
-		}
-	});
+    const tid = getTabId();
+    if (payload === undefined) {
+        // GET — tabId goes on the query string
+        url = withTabId(url);
+    } else {
+        // POST — tabId merges into the JSON body
+        payload = Object.assign({ tabId: tid }, payload);
+    }
+    const opts = payload === undefined ? {} : {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    };
+    return fetch(url, opts).then(async res => {
+        const text = await res.text();
+        try {
+            return JSON.parse(text);
+        } catch (e) {
+            console.error('Invalid JSON from server:', text);
+            throw new Error(res.ok ? 'The server sent an unexpected response.' : 'HTTP ' + res.status);
+        }
+    });
 }
 const apiGet = url => apiRequest(url);
 const apiPost = (url, payload) => apiRequest(url, payload);
 
-// For endpoints that answer { success, message }.
+function apiUpload(url, formData) {
+    const tid = getTabId();
+    if (tid && !formData.has('tabId')) formData.append('tabId', tid);
+    return fetch(url, { method: 'POST', body: formData }).then(async res => {
+        const text = await res.text();
+        try {
+            return JSON.parse(text);
+        } catch (e) {
+            console.error('Invalid JSON from upload:', text);
+            throw new Error(res.ok ? 'The server sent an unexpected response.' : 'HTTP ' + res.status);
+        }
+    });
+}
+
 function expectSuccess(data) {
 	if (!data || data.success === false) throw new Error((data && data.message) || 'Request failed.');
 	return data;
@@ -61,10 +102,9 @@ function fmtDay(s) {
 function mutedText(t) { return el('span', 'muted', t); }
 
 function statusBadge(text) {
-	return el('span', 'badge ' + (text === 'OK' ? 'badge-active' : 'badge-archived'), text || '—');
+	return el('span', 'badge ' + (text === 'OK' || text === 'Active' ? 'badge-active' : 'badge-archived'), text || '—');
 }
 
-// Blank-safe number helpers for the companies table.
 const numOrBlank = v => (v === null || v === undefined || v === '') ? '' : Number(v);
 const numSort = v => (v === null || v === undefined || v === '') ? -Infinity : Number(v);
 
@@ -79,7 +119,7 @@ function openModal(id) {
 	if (!m) return;
 	m.hidden = false;
 	document.body.classList.add('modal-open');
-	const f = m.querySelector('input:not([type=hidden]), select');
+	const f = m.querySelector('input:not([type=hidden]):not([type=file]), select');
 	if (f) f.focus();
 }
 
@@ -99,9 +139,19 @@ function showDyn(title, bodyNode, opts) {
 	openModal(id);
 }
 
-document.addEventListener('click', e => {
-	if (e.target.classList.contains('modal-backdrop')) closeModal(e.target.id);
+// Backdrop-click close only fires when BOTH the press and the release happen
+// on the backdrop itself. Pressing inside the modal and dragging out no longer
+// closes it. Applies to every modal on the page.
+let officerBackdropPress = null;
+document.addEventListener('mousedown', e => {
+	officerBackdropPress = e.target.classList.contains('modal-backdrop') ? e.target : null;
+});
+document.addEventListener('mouseup', e => {
+	if (officerBackdropPress && e.target === officerBackdropPress) closeModal(officerBackdropPress.id);
+	officerBackdropPress = null;
+});
 
+document.addEventListener('click', e => {
 	const closer = e.target.closest('[data-close-modal]');
 	if (closer) closeModal(closer.closest('.modal-backdrop').id);
 
@@ -142,7 +192,8 @@ function setSelectOptions(select, options, value, placeholder) {
 }
 
 // Builds a form inside a dialog. Field types: text (default), email, date,
-// number, select. Returns the <form> so callers can wire extra behaviour.
+// number, password, select, file. `extraActions` are inserted before Cancel —
+// used by editOfficerSelf to surface the Change Password button.
 function formModal(opts) {
 	const modalId = opts.modal || 'dynModal';
 	const form = el('form', 'stacked-form flat' + (opts.columns === 2 ? ' two-col' : ''));
@@ -157,6 +208,10 @@ function formModal(opts) {
 		if (f.type === 'select') {
 			input = document.createElement('select');
 			setSelectOptions(input, f.options || [], f.value, f.placeholder || 'Select…');
+		} else if (f.type === 'file') {
+			input = document.createElement('input');
+			input.type = 'file';
+			if (f.accept) input.accept = f.accept;
 		} else {
 			input = document.createElement('input');
 			input.type = f.type || 'text';
@@ -172,6 +227,8 @@ function formModal(opts) {
 	});
 
 	const actions = el('div', 'modal-actions');
+	const extras = typeof opts.extraActions === 'function' ? opts.extraActions() : (opts.extraActions || []);
+	extras.forEach(x => { if (x) actions.appendChild(x); });
 	const cancel = makeBtn('Cancel', 'btn-outline', () => closeModal(modalId));
 	const save = el('button', 'btn btn-primary', opts.submit || 'Save changes');
 	save.type = 'submit';
@@ -239,10 +296,16 @@ function fillSchoolList() {
 // Tables & shared state
 // =========================================================================
 
-let internTable, companyTable, supervisorTable;
+let internTable, companyTable, supervisorTable, userTable;
 
 function refreshAll() {
-	return Promise.all([internTable.reload(true), companyTable.reload(true), supervisorTable.reload(true)]);
+	const promises = [
+		internTable.reload(true),
+		companyTable.reload(true),
+		supervisorTable.reload(true)
+	];
+	if (userTable) promises.push(userTable.reload(true));
+	return Promise.all(promises);
 }
 
 function splitName(full) {
@@ -327,7 +390,8 @@ function buildCompanyTable() {
 			numCol('roa', 'ROA', 'roa'),
 			{ key: 'departments', label: 'Departments', num: true, get: r => Number(r.departments) || 0 }
 		],
-		filters: [{ key: 'partnership', label: 'Partnership statuses', get: r => r.partnership_status || 'Not set' }],
+		// Typable: text-input combobox with substring matching (see datatable.js).
+		filters: [{ key: 'partnership', label: 'Partnership statuses', get: r => r.partnership_status || 'Not set', typable: true }],
 		rowActions: r => [
 			{ label: 'Manage departments', run: () => openDepartments(r.company_id) },
 			{ label: 'Edit company', run: () => editCompany(r) }
@@ -357,9 +421,49 @@ function buildSupervisorTable() {
 			{ key: 'company', label: 'Company', get: r => r.company_name || '' }
 		],
 		filters: [
-			{ key: 'company', label: 'Companies', get: r => r.company_name || 'No company' },
-			{ key: 'department', label: 'Departments', get: r => r.department_name || 'No department' }
+			{ key: 'company', label: 'Companies', get: r => r.company_name || 'No company', typable: true },
+			{ key: 'department', label: 'Departments', get: r => r.department_name || 'No department', typable: true }
 		]
+	});
+}
+
+// Officer-facing users table. Read-only for other users; own row can be edited.
+function buildUserTable() {
+	return new DataTable({
+		key: 'officer_users',
+		prefix: 'ou_',
+		mount: 'userTableMount',
+		searchPlaceholder: 'Search name, email, given ID, school, program…',
+		id: r => r.id,
+		load: () => apiGet(API_OFFICER_USERS + '?action=list').then(d => {
+			if (!d || d.success === false) throw new Error((d && d.message) || 'Could not load users.');
+			return (d.users || []).map(u => Object.assign({}, u, {
+				name: ((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.email || '—',
+				roleLabel: ROLE_LABELS[u.role] || (u.role ? u.role.charAt(0).toUpperCase() + u.role.slice(1) : 'User'),
+				statusText: u.archived ? 'Archived' : (u.has_password ? 'Active' : 'Pending')
+			}));
+		}),
+		columns: [
+			{ key: 'name', label: 'Full name', sticky: true, get: r => r.name, render: r => el('strong', null, r.name) },
+			{ key: 'email', label: 'Email', get: r => r.email || '', render: r => el('span', 'muted', r.email || '') },
+			{ key: 'given_id', label: 'Given ID', get: r => r.given_id || '' },
+			{ key: 'role', label: 'Role', get: r => r.roleLabel, render: r => el('span', 'chip', r.roleLabel) },
+			{ key: 'school', label: 'School', get: r => r.school || '', render: r => r.school || mutedText('—') },
+			{ key: 'program', label: 'Program', get: r => r.program || '', render: r => r.program || mutedText('—') },
+			{
+				key: 'status', label: 'Status', get: r => r.statusText,
+				render: r => el('span',
+					'badge ' + (r.statusText === 'Active' ? 'badge-active' : (r.statusText === 'Pending' ? 'badge-pending' : 'badge-archived')),
+					r.statusText)
+			}
+		],
+		filters: [
+			{ key: 'role', label: 'Roles', get: r => r.roleLabel, typable: true },
+			{ key: 'school', label: 'Schools', get: r => r.school || 'No school', typable: true }
+		],
+		rowActions: r => r.is_self
+			? [{ label: 'Edit my profile', run: () => editOfficerSelf(r) }]
+			: [{ label: 'View details', run: () => openOfficerUserDetails(r) }]
 	});
 }
 
@@ -395,6 +499,16 @@ function renderHome() {
 	txt('statAttentionSub', iOk
 		? (needs ? 'Pending password or incomplete profile' : 'Every intern account is ready')
 		: loadingText(I));
+
+	txt('dashTotalInterns', iOk ? I.rows.length : '—');
+	txt('dashCompanies', cOk ? C.rows.length : '—');
+	txt('dashCompaniesSub', cOk
+		? C.rows.reduce((a, c) => a + (Number(c.departments) || 0), 0) + ' departments in total'
+		: loadingText(C));
+	txt('dashSupervisors', sOk ? S.rows.length : '—');
+	txt('dashSupervisorsSub', sOk
+		? (n => 'Across ' + n + (n === 1 ? ' company' : ' companies'))(new Set(S.rows.map(s => s.company_name)).size)
+		: loadingText(S));
 
 	const hi = document.getElementById('homeInterns');
 	hi.replaceChildren();
@@ -446,7 +560,7 @@ function renderHome() {
 }
 
 function showMasterlistView(view) {
-	if (!['home', 'interns', 'companies', 'supervisors', 'bulk-add'].includes(view)) view = 'home';
+	if (!['home', 'interns', 'companies', 'supervisors', 'users', 'bulk-add'].includes(view)) view = 'home';
 	document.querySelectorAll('.ml-view').forEach(v => v.classList.toggle('active', v.id === 'ml-' + view));
 	if (view === 'bulk-add') initBulkAddPage();
 	setParams({ view: view === 'home' ? null : view });
@@ -456,6 +570,155 @@ function showMasterlistView(view) {
 function openBulkAdd(mode) {
 	bulkMode = mode;
 	showMasterlistView('bulk-add');
+}
+
+// =========================================================================
+// Officer self-service: header avatar, My Profile, edit-self, change-password
+// =========================================================================
+
+function renderOfficerAvatar(user) {
+	const trigger = document.getElementById('profileTrigger');
+	if (!trigger) return;
+	const photo = user && user.profile_photo ? String(user.profile_photo).trim() : '';
+	if (photo !== '') {
+		const src = photo.startsWith('http') ? photo : '../../' + photo;
+		trigger.innerHTML = '<img src="' + src.replace(/"/g, '&quot;') +
+			'" alt="Avatar" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">';
+		return;
+	}
+	const first = (user && (user.user_first_name || user.first_name)) || '';
+	const last  = (user && (user.user_last_name  || user.last_name))  || '';
+	const initials = ((first[0] || '') + (last[0] || '')).toUpperCase() || 'OF';
+	trigger.textContent = initials;
+}
+
+function refreshOfficerAvatar() {
+	return apiGet(API_OFFICER_USERS + '?action=me')
+		.then(r => { if (r && r.success && r.user) renderOfficerAvatar(r.user); })
+		.catch(err => console.warn('Could not render officer avatar:', err.message));
+}
+
+function openOfficerUserDetails(r) {
+	const dl = el('dl', 'detail-list');
+	[
+		['Full name', r.name],
+		['Email', r.email || '—'],
+		['Given ID', r.given_id || '—'],
+		['Role', r.roleLabel],
+		['School', r.school || '—'],
+		['Program', r.program || '—'],
+		['Status', r.statusText],
+		['Date created', fmtDay(r.created)]
+	].forEach(([k, v]) => dl.append(el('dt', null, k), el('dd', null, v)));
+
+	const actions = el('div', 'modal-actions');
+	actions.append(makeBtn('Close', 'btn-primary', () => closeModal('dynModal')));
+	const wrap = el('div');
+	wrap.append(dl, actions);
+	showDyn(r.name, wrap);
+}
+
+function openOfficerMyProfile() {
+	if (!userTable || userTable.status !== 'ready') {
+		toast('The user list is still loading. Try again in a moment.', 'error');
+		return;
+	}
+	const me = userTable.rows.find(u => u.is_self);
+	if (!me) {
+		toast('Could not find your own account in the list.', 'error');
+		return;
+	}
+	editOfficerSelf(me);
+}
+
+function editOfficerSelf(u) {
+	formModal({
+		title: 'Edit my profile',
+		columns: 2,
+		wide: true,
+		submit: 'Save changes',
+		extraActions: [
+			makeBtn('Change Password', 'btn-outline', () => {
+				openOfficerChangePasswordDialog({ hasPassword: u.has_password !== false });
+			})
+		],
+		fields: [
+			{ name: 'first_name', label: 'First name', required: true, value: u.first_name || '' },
+			{ name: 'last_name', label: 'Last name', required: true, value: u.last_name || '' },
+			{ name: 'email', label: 'Email', required: true, type: 'email', value: u.email || '', full: true },
+			{ name: 'schooluser_given_id', label: 'Given ID', value: u.given_id || '' },
+			{ name: 'contact_num', label: 'Contact number', value: u.contact_num || '' },
+			{ name: 'profile_photo', label: 'Profile photo (optional)', type: 'file', accept: 'image/*', full: true }
+		],
+		onSubmit: async v => {
+			const fd = new FormData();
+			fd.append('action', 'update_self');
+			fd.append('first_name', String(v.first_name || '').trim());
+			fd.append('last_name', String(v.last_name || '').trim());
+			fd.append('email', String(v.email || '').trim());
+			fd.append('schooluser_given_id', String(v.schooluser_given_id || '').trim());
+			fd.append('contact_num', String(v.contact_num || '').trim());
+			if (v.profile_photo instanceof File && v.profile_photo.size > 0) {
+				fd.append('profile_photo', v.profile_photo);
+			}
+
+			const res = await apiUpload(API_OFFICER_USERS, fd);
+			if (!res || !res.success) {
+				throw new Error((res && res.message) || 'Could not update profile.');
+			}
+			toast('Profile updated.', 'success');
+
+			// Refresh header avatar and the user table so both reflect the changes.
+			refreshOfficerAvatar();
+			if (userTable) userTable.reload(true);
+		}
+	});
+}
+
+// Change-password dialog for the officer. Opened as a sub-modal stacked on top
+// of the edit-self modal. Uses the shared login/changepassword.php endpoint.
+function openOfficerChangePasswordDialog(opts) {
+	opts = opts || {};
+	const hasPassword = opts.hasPassword !== false;
+
+	const fields = [];
+	if (hasPassword) {
+		fields.push({ name: 'current_password', label: 'Current password', required: true, type: 'password' });
+	}
+	fields.push(
+		{ name: 'new_password', label: 'New password', required: true, type: 'password', attrs: { minlength: '8' } },
+		{ name: 'confirm_password', label: 'Confirm new password', required: true, type: 'password', attrs: { minlength: '8' } }
+	);
+
+	formModal({
+		modal: 'subModal',
+		title: 'Change password',
+		submit: 'Save new password',
+		fields,
+		onSubmit: async v => {
+			if (v.new_password !== v.confirm_password) {
+				throw new Error('New password and confirmation do not match.');
+			}
+			if (String(v.new_password || '').length < 8) {
+				throw new Error('Password must be at least 8 characters.');
+			}
+			const res = await fetch(CHANGE_PASSWORD_URL, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					current_password: hasPassword ? v.current_password : '',
+					new_password: v.new_password,
+					confirm_password: v.confirm_password
+				})
+			});
+			let data;
+			try { data = await res.json(); } catch { data = { status: 'error', message: 'Unexpected response from server.' }; }
+			if (!res.ok || data.status !== 'success') {
+				throw new Error(data.message || 'Could not change password.');
+			}
+			toast(data.message || 'Password updated.', 'success');
+		}
+	});
 }
 
 // =========================================================================
@@ -483,8 +746,6 @@ function openInternDetails(r) {
 }
 
 function editIntern(r) {
-	// Refresh schools/programs first so the dropdowns are current; fall back
-	// to whatever was loaded earlier if the request fails.
 	loadLookups().catch(err => {
 		console.error(err);
 		if (!lookupsLoaded) toast('Could not load schools and programs.', 'error');
@@ -604,7 +865,6 @@ function openDepartments(companyId) {
 			)).then(sups => ({ depts, sups }));
 		})
 		.then(({ depts, sups }) => {
-			// The person may have closed the dialog while this was loading.
 			if (document.getElementById('dynModal').hidden) return;
 
 			const body = el('div');
@@ -722,7 +982,6 @@ const BULK_MODES = {
 			{ key: 'postal', label: 'Postal Code', type: 'text' },
 			{ key: 'country', label: 'Country', type: 'text' }
 		],
-		// The interns endpoint expects camelCase keys.
 		toPayload(rows) {
 			return {
 				interns: rows.map(r => {
@@ -735,7 +994,6 @@ const BULK_MODES = {
 						lastName: t(r.last_name),
 						email: t(r.email),
 						schoolUserId: t(r.school_user_id),
-						// Use the stored spelling when we can match it, so capitalisation never causes a mismatch.
 						schoolName: school ? school.school_name : t(r.school_name),
 						programName: program ? program.program_name : t(r.program_name),
 						birthdate: t(r.birthdate) || null,
@@ -787,8 +1045,6 @@ function getBulkColumns() { return bulkCfg().columns; }
 function colLabel(c) { return c.label.replace(' *', ''); }
 function getBulkHeaderLine() { return getBulkColumns().map(colLabel).join(', '); }
 
-// ---------- CSV helpers (quotes allowed, so commas inside values survive) ----------
-
 function parseDelimitedLine(line, delim) {
 	const out = [];
 	let field = '';
@@ -827,13 +1083,10 @@ function normalizeDate(input) {
 	input = String(input).trim();
 	if (!input) return '';
 	if (/^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
-
-	// Excel serial date (e.g. 45291)
 	if (!isNaN(input) && Number(input) > 20000) {
 		const d = new Date(Math.round((Number(input) - 25569) * 86400000));
 		return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
 	}
-
 	const d = new Date(input);
 	if (!isNaN(d.getTime())) {
 		return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -868,8 +1121,6 @@ function matrixToRows(matrix, forceSkipFirst) {
 	}).filter(r => !isRowEmpty(r));
 }
 
-// ---------- Mode and row state ----------
-
 function switchBulkMode(mode) {
 	if (mode === bulkMode) return;
 	if (bulkRows.some(r => !isRowEmpty(r)) && !confirm('Switching tables clears the rows you have entered. Continue?')) return;
@@ -892,7 +1143,6 @@ function setBulkMode(mode) {
 
 function initBulkAddPage() {
 	setBulkMode(bulkMode);
-	// Refresh the school/program suggestions, then redraw so the per-row lists pick them up.
 	if (bulkMode === 'interns') {
 		loadLookups().then(() => {
 			if (!bulkRows.some(r => !isRowEmpty(r))) renderBulkTable();
@@ -939,7 +1189,6 @@ function clearBulkRow(index) {
 }
 
 function pruneAndEnsureTrailingEmptyRow() {
-	// Remove blank rows except the trailing one and keep the cursor where it was.
 	const activeEl = document.activeElement;
 	let focusColIdx = -1;
 	let focusRowIdx = -1;
@@ -1023,7 +1272,6 @@ function buildBulkRowElement(row, rIdx, cols) {
 	tr.className = 'bulk-row';
 	tr.dataset.rowIndex = String(rIdx);
 
-	// Selection checkbox + row number
 	const tdCheck = document.createElement('td');
 	tdCheck.className = 'bulk-check-cell';
 	const cb = document.createElement('input');
@@ -1100,7 +1348,6 @@ function buildBulkRowElement(row, rIdx, cols) {
 		tr.appendChild(td);
 	});
 
-	// Clear row button
 	const tdAct = document.createElement('td');
 	tdAct.style.textAlign = 'center';
 	const clearBtn = makeBtn('Clear', 'btn-outline btn-sm', () => clearBulkRow(parseInt(tr.dataset.rowIndex, 10)));
@@ -1141,9 +1388,6 @@ function renderBulkTable() {
 	updateBulkStatus();
 }
 
-// ---------- Validation ----------
-
-// Returns { empty, valid, errors: { columnKey: message } }
 function validateSingleRow(row) {
 	if (isRowEmpty(row)) return { empty: true, valid: true, errors: {} };
 	const cols = getBulkColumns();
@@ -1161,7 +1405,6 @@ function validateSingleRow(row) {
 		if (c.type === 'choice' && !c.options.some(o => o.toLowerCase() === val.toLowerCase())) errors[c.key] = 'Choose one of: ' + c.options.join(', ');
 	});
 
-	// Cross-check school and program against what is stored (skipped if the lists could not be loaded).
 	if (bulkMode === 'interns' && lookupsLoaded && lookups.schools.length) {
 		const schoolName = String(row.school_name ?? '').trim();
 		const progName = String(row.program_name ?? '').trim();
@@ -1202,9 +1445,6 @@ function updateBulkStatus() {
 	else msgEl.textContent = `${nonEmpty.length} valid row(s) ready to save`;
 }
 
-// ---------- Paste, delete, text editor ----------
-
-// Paste support (Excel tab-delimited or CSV)
 document.addEventListener('paste', e => {
 	const bulkView = document.getElementById('ml-bulk-add');
 	if (!bulkView || !bulkView.classList.contains('active')) return;
@@ -1239,7 +1479,6 @@ document.addEventListener('paste', e => {
 	toast(`Pasted ${lines.length} row(s) from clipboard.`, 'success');
 });
 
-// Delete key clears selected rows when not typing inside a cell
 document.addEventListener('keydown', e => {
 	if (e.key !== 'Delete' && e.key !== 'Backspace') return;
 	const bulkView = document.getElementById('ml-bulk-add');
@@ -1337,19 +1576,16 @@ function handleBulkFileImport(e) {
 	if (isExcel) reader.readAsArrayBuffer(file); else reader.readAsText(file);
 }
 
-// ---------- Saving ----------
-
 function submitBulkData() {
 	if (isTextEditorView) syncBulkFromText();
 
-	const src = []; // table index of each row we send
+	const src = [];
 	bulkRows.forEach((r, i) => { if (!isRowEmpty(r)) src.push(i); });
 	if (!src.length) {
 		toast('Please enter at least one row before saving.', 'error');
 		return;
 	}
 
-	// Strict validation: block the whole batch if even one row is invalid or incomplete.
 	for (const i of src) {
 		if (!validateSingleRow(bulkRows[i]).valid) {
 			if (isTextEditorView) showBulkTableView();
@@ -1387,11 +1623,9 @@ function handleBulkResult(data, src) {
 		return;
 	}
 
-	// An intern can be saved even though the password email failed; treat that as a warning, not a failed row.
 	const isMailWarning = e => bulkMode === 'interns' && /^Email\/token error/i.test(e.message || '');
 	const mailWarnings = errors.filter(isMailWarning);
 	const hard = errors.filter(e => !isMailWarning(e));
-	// When "inserted" is present the server kept the rows that passed; otherwise it rolled everything back.
 	const partial = data.inserted !== undefined;
 	const saved = partial ? Number(data.inserted) || 0 : 0;
 
@@ -1407,8 +1641,7 @@ function handleBulkResult(data, src) {
 		return;
 	}
 
-	// Attach server messages to the rows they belong to.
-	const failed = new Map(); // table index -> { field: message }
+	const failed = new Map();
 	hard.forEach(e => {
 		const tableIdx = src[Number(e.row)];
 		if (tableIdx === undefined) return;
@@ -1437,6 +1670,838 @@ function handleBulkResult(data, src) {
 		? `Saved ${saved} ${cfg.noun}. ${nextRows.length - 1} row(s) still need fixing.`
 		: 'Nothing was saved. Fix the highlighted rows and try again.', 'error');
 	if (partial && saved > 0) refreshAll();
+}
+
+// =========================================================================
+// Dashboard (Homepage)
+// =========================================================================
+
+let dashboardInitialised = false;
+
+function initDashboardPage() {
+	if (dashboardInitialised) return;
+	dashboardInitialised = true;
+	loadDashboardStats();
+	loadDashboardEvents();
+	loadDashboardActivity();
+	loadDashboardProgress();
+}
+
+function loadDashboardStats() {
+	const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+	if (internTable && internTable.status === 'ready') set('dashTotalInterns', internTable.rows.length);
+	if (companyTable && companyTable.status === 'ready') set('dashCompanies', companyTable.rows.length);
+	if (supervisorTable && supervisorTable.status === 'ready') set('dashSupervisors', supervisorTable.rows.length);
+
+	apiGet(API_PROGRESS + '?action=dashboard').then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		const d = r.data;
+		set('dashTotalInterns', d.total_interns);
+		set('dashTotalInternsSub', d.undeployed + ' undeployed, ' + d.deployed + ' deployed');
+		set('dashDeployed', d.deployed);
+		set('dashDeployedSub', d.total_interns ? Math.round((d.deployed / d.total_interns) * 100) + '% of all interns' : 'No interns yet');
+	}).catch(() => {
+		set('dashTotalInternsSub', 'Could not load');
+		set('dashDeployedSub', 'Could not load');
+	});
+}
+
+function loadDashboardEvents() {
+	const host = document.getElementById('dashEvents');
+	if (!host) return;
+	host.replaceChildren(el('p', 'empty-state', 'Loading…'));
+	apiGet(API_PROGRESS + '?action=events').then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		const rows = r.data || [];
+		host.replaceChildren();
+		if (!rows.length) { host.appendChild(el('p', 'empty-state', 'No events scheduled yet.')); return; }
+		rows.forEach(e => {
+			const row = el('div', 'mini-row');
+			const left = el('div');
+			left.append(
+				el('div', 'mini-title', e.event_title || 'Untitled event'),
+				el('div', 'mini-sub', [e.event_date ? fmtDay(e.event_date) : '', e.event_description || ''].filter(Boolean).join(' · '))
+			);
+			row.append(left, e.event_year ? el('span', 'chip', 'Year ' + e.event_year) : null);
+			host.appendChild(row);
+		});
+	}).catch(err => { host.replaceChildren(el('p', 'empty-state', 'Could not load events.')); console.error(err); });
+}
+
+function loadDashboardActivity() {
+	const host = document.getElementById('dashActivity');
+	if (!host) return;
+	host.replaceChildren(el('p', 'empty-state', 'Loading…'));
+	apiGet(API_PROGRESS + '?action=activity').then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		const rows = r.data || [];
+		host.replaceChildren();
+		if (!rows.length) { host.appendChild(el('p', 'empty-state', 'No activity yet.')); return; }
+		rows.forEach(a => {
+			const row = el('div', 'mini-row');
+			const left = el('div');
+			const who = (a.user_first_name || a.user_last_name)
+				? ((a.user_first_name || '') + ' ' + (a.user_last_name || '')).trim()
+				: 'System';
+			left.append(
+				el('div', 'mini-title', who),
+				el('div', 'mini-sub', (a.userlog_type || 'activity') + ' · ' + (a.userlog_timestamp || ''))
+			);
+			row.append(left);
+			host.appendChild(row);
+		});
+	}).catch(err => { host.replaceChildren(el('p', 'empty-state', 'Could not load activity.')); console.error(err); });
+}
+
+function loadDashboardProgress() {
+	const host = document.getElementById('dashProgress');
+	if (!host) return;
+	host.replaceChildren(el('p', 'empty-state', 'Loading…'));
+	apiGet(API_PROGRESS + '?action=dashboard').then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		const d = r.data;
+		const wrap = el('div');
+		wrap.appendChild(buildBar('Deployment rate',
+			d.total_interns ? Math.round((d.deployed / d.total_interns) * 100) : 0,
+			d.deployed + ' of ' + d.total_interns + ' interns deployed'));
+		if (d.grading && d.grading.total > 0) {
+			wrap.appendChild(buildBar('IO-assessed grading',
+				Math.round((d.grading.io_graded / d.grading.total) * 100),
+				d.grading.io_graded + ' of ' + d.grading.total + ' internships graded by IO'));
+			wrap.appendChild(buildBar('Industry partner grading',
+				Math.round((d.grading.supervisor_graded / d.grading.total) * 100),
+				d.grading.supervisor_graded + ' of ' + d.grading.total + ' internships graded by IP'));
+		}
+		host.replaceChildren(wrap);
+	}).catch(err => { host.replaceChildren(el('p', 'empty-state', 'Could not load progress.')); console.error(err); });
+}
+
+function buildBar(label, pct, sub) {
+	const line = el('div', 'bar-line');
+	const head = el('div', 'bar-head');
+	head.append(el('span', null, label), el('span', 'muted', pct + '%'));
+	const bg = el('div', 'progress-bar-bg');
+	const fill = el('div', 'progress-bar-fill');
+	fill.style.width = pct + '%';
+	bg.appendChild(fill);
+	line.append(head, bg, el('p', 'mini-sub', sub));
+	return line;
+}
+
+// =========================================================================
+// Rubrics
+// =========================================================================
+
+let rubricsInitialised = false;
+let assessmentsTable, cosTable, sosTable, mappingsTable;
+
+function initRubricsPage() {
+	if (rubricsInitialised) return;
+	rubricsInitialised = true;
+
+	apiGet(API_PROGRESS + '?action=dashboard').then(r => {
+		if (!r || r.success === false) return;
+		const years = r.data.years || [];
+		const ySel = document.getElementById('rubricsInternYear');
+		const ySel2 = document.getElementById('progressYear');
+		years.forEach(y => {
+			[ySel, ySel2].forEach(sel => {
+				if (!sel) return;
+				const o = el('option', null, String(y)); o.value = String(y);
+				sel.appendChild(o);
+			});
+		});
+	}).catch(() => {});
+
+	loadLookups().then(() => {
+		const schoolSel = document.getElementById('rubricsSchool');
+		const progSel = document.getElementById('rubricsProgram');
+		lookups.schools.forEach(s => {
+			const o = el('option', null, s.school_name); o.value = String(s.school_id);
+			schoolSel.appendChild(o);
+		});
+		schoolSel.addEventListener('change', () => {
+			if (!schoolSel.value) {
+				setSelectOptions(progSel, [], '', 'All programs');
+				progSel.disabled = true;
+			} else {
+				setSelectOptions(progSel, programsOfSchool(schoolSel.value).map(p => ({ value: p.program_id, label: p.program_name })), '', 'All programs');
+				progSel.disabled = false;
+			}
+		});
+	}).catch(err => console.error(err));
+
+	document.querySelectorAll('[data-rubrics-mode]').forEach(btn => {
+		btn.addEventListener('click', () => showRubricsMode(btn.dataset.rubricsMode));
+	});
+	document.querySelectorAll('[data-rubrics-tab]').forEach(btn => {
+		btn.addEventListener('click', () => switchRubricsTab(btn.dataset.rubricsTab));
+	});
+}
+
+function loadRubrics() {
+	document.getElementById('rubricsModes').hidden = false;
+	document.getElementById('rubricsViewMode').hidden = true;
+	document.getElementById('rubricsMappingMode').hidden = true;
+}
+
+function showRubricsMode(mode) {
+	document.querySelectorAll('.rubrics-mode-btn').forEach(b => {
+		b.classList.toggle('btn-primary', b.dataset.rubricsMode === mode);
+		b.classList.toggle('btn-outline', b.dataset.rubricsMode !== mode);
+	});
+	document.getElementById('rubricsViewMode').hidden = mode !== 'view';
+	document.getElementById('rubricsMappingMode').hidden = mode !== 'mapping';
+	if (mode === 'view') {
+		loadAssessments();
+		loadCOs();
+		loadSOs();
+	} else {
+		loadMappings();
+	}
+}
+
+function switchRubricsTab(tab) {
+	document.querySelectorAll('[data-rubrics-tab]').forEach(b => {
+		b.classList.toggle('active', b.dataset.rubricsTab === tab);
+	});
+	['forms', 'cos', 'sos'].forEach(t => {
+		const node = document.getElementById('rubrics' + t.charAt(0).toUpperCase() + t.slice(1) + 'Tab');
+		if (node) node.hidden = t !== tab;
+	});
+}
+
+function currentRubricsProgram() {
+	const p = document.getElementById('rubricsProgram');
+	return p && !p.disabled ? p.value || null : null;
+}
+
+function loadAssessments() {
+	if (assessmentsTable) { assessmentsTable.reload(); return; }
+	assessmentsTable = new DataTable({
+		key: 'rubrics_assessments',
+		prefix: 'ra_',
+		mount: 'assessmentsMount',
+		searchPlaceholder: 'Search by version or comments…',
+		id: r => r.assessment_id,
+		load: () => apiGet(API_RUBRICS + '?action=assessments').then(r => {
+			if (!r || r.success === false) throw new Error(r && r.message);
+			return r.data || [];
+		}),
+		columns: [
+			{ key: 'id', label: 'ID', num: true, get: r => Number(r.assessment_id), render: r => el('span', 'mono', '#' + r.assessment_id) },
+			{ key: 'version', label: 'Version', get: r => r.ass_version_number || 1, sticky: true, render: r => el('strong', null, 'v' + (r.ass_version_number || 1)) },
+			{ key: 'questions', label: 'Questions', num: true, get: r => Number(r.content_count) || 0 },
+			{ key: 'comments', label: 'Comments', get: r => r.ass_version_comments || '' },
+			{ key: 'created', label: 'Created', get: r => r.ass_date_created || '', render: r => el('span', 'muted small', r.ass_date_created || '—') },
+			{ key: 'archived', label: 'Status', get: r => r.ass_is_archived ? 'Archived' : 'Active', render: r => el('span', 'badge ' + (r.ass_is_archived ? 'badge-archived' : 'badge-active'), r.ass_is_archived ? 'Archived' : 'Active') }
+		],
+		filters: [{ key: 'status', label: 'Statuses', get: r => r.ass_is_archived ? 'Archived' : 'Active' }],
+		rowActions: r => [
+			{ label: 'Edit / view', run: () => editAssessment(r) },
+			{ label: r.ass_is_archived ? 'Unarchive' : 'Archive', danger: !r.ass_is_archived, run: () => archiveAssessment(r, !r.ass_is_archived) }
+		]
+	});
+	assessmentsTable.reload();
+}
+
+function loadCOs() {
+	if (cosTable) { cosTable.reload(); return; }
+	cosTable = new DataTable({
+		key: 'rubrics_cos',
+		prefix: 'rc_',
+		mount: 'cosMount',
+		searchPlaceholder: 'Search by version or comments…',
+		id: r => r.co_id,
+		load: () => apiGet(API_RUBRICS + '?action=course_outcomes').then(r => {
+			if (!r || r.success === false) throw new Error(r && r.message);
+			return r.data || [];
+		}),
+		columns: [
+			{ key: 'id', label: 'ID', num: true, get: r => Number(r.co_id), render: r => el('span', 'mono', '#' + r.co_id) },
+			{ key: 'version', label: 'Version', get: r => r.co_version_number || 1, sticky: true, render: r => el('strong', null, 'v' + (r.co_version_number || 1)) },
+			{ key: 'items', label: 'CO items', num: true, get: r => Number(r.content_count) || 0 },
+			{ key: 'comments', label: 'Comments', get: r => r.co_version_comments || '' },
+			{ key: 'created', label: 'Created', get: r => r.co_date_created || '', render: r => el('span', 'muted small', r.co_date_created || '—') },
+			{ key: 'archived', label: 'Status', get: r => r.co_is_archived ? 'Archived' : 'Active', render: r => el('span', 'badge ' + (r.co_is_archived ? 'badge-archived' : 'badge-active'), r.co_is_archived ? 'Archived' : 'Active') }
+		],
+		rowActions: r => [
+			{ label: 'Edit / view', run: () => editCO(r) },
+			{ label: r.co_is_archived ? 'Unarchive' : 'Archive', danger: !r.co_is_archived, run: () => archiveCO(r, !r.co_is_archived) }
+		]
+	});
+	cosTable.reload();
+}
+
+function loadSOs() {
+	if (sosTable) { sosTable.reload(); return; }
+	sosTable = new DataTable({
+		key: 'rubrics_sos',
+		prefix: 'rs_',
+		mount: 'sosMount',
+		searchPlaceholder: 'Search by program or comments…',
+		id: r => r.so_id,
+		load: () => {
+			const p = currentRubricsProgram();
+			const url = API_RUBRICS + '?action=student_outcomes' + (p ? '&program_id=' + encodeURIComponent(p) : '');
+			return apiGet(url).then(r => {
+				if (!r || r.success === false) throw new Error(r && r.message);
+				return r.data || [];
+			});
+		},
+		columns: [
+			{ key: 'id', label: 'ID', num: true, get: r => Number(r.so_id), render: r => el('span', 'mono', '#' + r.so_id) },
+			{ key: 'program', label: 'Program', sticky: true, get: r => r.program_name || '' },
+			{ key: 'school', label: 'School', get: r => r.school_name || '' },
+			{ key: 'version', label: 'Version', get: r => r.so_version_number || 1 },
+			{ key: 'items', label: 'SO items', num: true, get: r => Number(r.content_count) || 0 },
+			{ key: 'created', label: 'Created', get: r => r.so_date_created || '', render: r => el('span', 'muted small', r.so_date_created || '—') }
+		],
+		filters: [{ key: 'school', label: 'Schools', get: r => r.school_name || 'Unknown' }],
+		rowActions: r => [{ label: 'View details', run: () => viewSO(r) }]
+	});
+	sosTable.reload();
+}
+
+function createAssessment() { editAssessment(null); }
+function editAssessment(row) {
+	loadAssessmentForEdit(row).then(a => openCriteriaModal({
+		title: row ? 'Edit evaluation form v' + (a.ass_version_number || 1) : 'New evaluation form',
+		rows: a.contents || [],
+		version: a.ass_version_number || 1,
+		comments: a.ass_version_comments || '',
+		submitLabel: row ? 'Save changes' : 'Create form',
+		onSave: v => apiPost(API_RUBRICS + '?action=save_assessment', {
+			assessment_id: row ? a.assessment_id : null,
+			version_number: v.version,
+			version_comments: v.comments,
+			contents: v.rows
+		})
+	})).catch(err => toast(err.message, 'error'));
+}
+function loadAssessmentForEdit(row) {
+	if (!row) return Promise.resolve({ contents: [], ass_version_number: 1, ass_version_comments: '' });
+	return apiGet(API_RUBRICS + '?action=assessment&id=' + row.assessment_id).then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		return r.data;
+	});
+}
+function archiveAssessment(row, archive) {
+	apiPost(API_RUBRICS + '?action=archive_assessment', { assessment_id: row.assessment_id, archived: archive })
+		.then(expectSuccess)
+		.then(() => { toast(archive ? 'Form archived.' : 'Form restored.', 'success'); assessmentsTable.reload(); })
+		.catch(err => toast(err.message, 'error'));
+}
+
+function createCO() { editCO(null); }
+function editCO(row) {
+	const load = row
+		? apiGet(API_RUBRICS + '?action=course_outcome&id=' + row.co_id).then(r => {
+			if (!r || r.success === false) throw new Error(r && r.message);
+			return r.data;
+		})
+		: Promise.resolve({ contents: [], co_version_number: 1, co_version_comments: '' });
+
+	load.then(co => openCriteriaModal({
+		title: row ? 'Edit course outcome v' + (co.co_version_number || 1) : 'New course outcome',
+		rows: co.contents || [],
+		version: co.co_version_number || 1,
+		comments: co.co_version_comments || '',
+		submitLabel: row ? 'Save changes' : 'Create CO',
+		onSave: v => apiPost(API_RUBRICS + '?action=save_course_outcome', {
+			co_id: row ? co.co_id : null,
+			version_number: v.version,
+			version_comments: v.comments,
+			contents: v.rows
+		})
+	})).catch(err => toast(err.message, 'error'));
+}
+function archiveCO(row, archive) {
+	apiPost(API_RUBRICS + '?action=archive_course_outcome', { co_id: row.co_id, archived: archive })
+		.then(expectSuccess)
+		.then(() => { toast(archive ? 'CO archived.' : 'CO restored.', 'success'); cosTable.reload(); })
+		.catch(err => toast(err.message, 'error'));
+}
+
+function openCriteriaModal(opts) {
+	const form = el('form', 'stacked-form flat');
+	const meta = el('div', 'criteria-meta');
+	meta.append(
+		fieldWrap('Version', (() => {
+			const i = document.createElement('input');
+			i.type = 'number'; i.name = 'version'; i.min = '1'; i.value = opts.version || 1;
+			i.style.width = '80px'; return i;
+		})()),
+		fieldWrap('Comments', (() => {
+			const i = document.createElement('input');
+			i.type = 'text'; i.name = 'comments'; i.value = opts.comments || '';
+			i.placeholder = 'Optional version notes';
+			return i;
+		})())
+	);
+	form.appendChild(meta);
+
+	const list = el('div', 'criteria-list');
+	const refresh = () => {
+		list.replaceChildren();
+		(form._rows || []).forEach((r, i) => {
+			const row = el('div', 'criteria-row');
+			const inp = document.createElement('input');
+			inp.type = 'text';
+			inp.value = r.text || '';
+			inp.placeholder = 'Question / outcome ' + (i + 1);
+			inp.dataset.idx = String(i);
+			inp.addEventListener('input', e => { form._rows[i].text = e.target.value; });
+			const rm = makeBtn('×', 'btn-outline btn-sm', () => { form._rows.splice(i, 1); refresh(); });
+			rm.title = 'Remove';
+			row.append(inp, rm);
+			list.appendChild(row);
+		});
+		const add = makeBtn('+ Add item', 'btn-outline btn-sm', () => { form._rows.push({ id: null, text: '' }); refresh(); });
+		list.appendChild(add);
+	};
+	form._rows = (opts.rows || []).map(r => ({
+		id: r.assessment_content_id || r.co_content_id || null,
+		text: r.ass_content_question || r.co_content_text || ''
+	}));
+	refresh();
+	form.appendChild(list);
+
+	const actions = el('div', 'modal-actions');
+	const cancel = makeBtn('Cancel', 'btn-outline', () => closeModal('dynModal'));
+	const save = el('button', 'btn btn-primary', opts.submitLabel || 'Save');
+	save.type = 'submit';
+	actions.append(cancel, save);
+	form.appendChild(actions);
+
+	form.addEventListener('submit', e => {
+		e.preventDefault();
+		const fd = new FormData(form);
+		const version = parseInt(fd.get('version'), 10) || 1;
+		const comments = (fd.get('comments') || '').toString().trim();
+		const rows = (form._rows || []).filter(r => String(r.text || '').trim() !== '');
+		if (!rows.length) { toast('Add at least one item.', 'error'); return; }
+		save.disabled = true;
+		opts.onSave({ version, comments, rows }).then(data => {
+			if (!data || data.success === false) throw new Error((data && data.message) || 'Save failed');
+			toast('Saved.', 'success');
+			(data.warnings || []).forEach(w => toast(w, 'error'));
+			closeModal('dynModal');
+			if (assessmentsTable) assessmentsTable.reload();
+			if (cosTable) cosTable.reload();
+		}).catch(err => toast(err.message, 'error')).finally(() => { save.disabled = false; });
+	});
+
+	showDyn(opts.title, form, { wide: true });
+}
+
+function fieldWrap(labelText, inputNode) {
+	const w = el('div', 'fm-field');
+	const l = el('label', null, labelText);
+	l.appendChild(inputNode);
+	w.appendChild(l);
+	return w;
+}
+
+function viewSO(row) {
+	apiGet(API_RUBRICS + '?action=student_outcome&id=' + row.so_id).then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		const so = r.data;
+		const wrap = el('div');
+		const meta = el('p', 'muted small');
+		meta.textContent = 'Version ' + (so.so_version_number || 1) + ' · ' + (so.so_version_comments || 'No comments');
+		wrap.appendChild(meta);
+		const ul = el('ul', 'so-list');
+		(so.contents || []).forEach(c => ul.appendChild(el('li', null, c.so_content_text || '—')));
+		wrap.appendChild(ul);
+		const actions = el('div', 'modal-actions');
+		actions.appendChild(makeBtn('Close', 'btn-primary', () => closeModal('dynModal')));
+		wrap.appendChild(actions);
+		showDyn('Student Outcome #' + so.so_id, wrap, { wide: true });
+	}).catch(err => toast(err.message, 'error'));
+}
+
+function loadMappings() {
+	if (mappingsTable) { mappingsTable.reload(); return; }
+	mappingsTable = new DataTable({
+		key: 'rubrics_mappings',
+		prefix: 'rm_',
+		mount: 'mappingsMount',
+		searchPlaceholder: 'Search question, CO, or SO…',
+		id: r => r.mapping_id,
+		load: () => {
+			const p = currentRubricsProgram();
+			const url = API_RUBRICS + '?action=mappings' + (p ? '&program_id=' + encodeURIComponent(p) : '');
+			return apiGet(url).then(r => {
+				if (!r || r.success === false) throw new Error(r && r.message);
+				return r.data || [];
+			});
+		},
+		columns: [
+			{ key: 'id', label: 'ID', num: true, get: r => Number(r.mapping_id), render: r => el('span', 'mono', '#' + r.mapping_id) },
+			{ key: 'question', label: 'Assessment question', sticky: true, get: r => r.ass_content_question || '' },
+			{ key: 'co', label: 'Course Outcome', get: r => r.co_content_text || '' },
+			{ key: 'so', label: 'Student Outcome', get: r => r.so_content_text || '' },
+			{ key: 'program', label: 'Program', get: r => r.program_name || '' },
+			{ key: 'version', label: 'Version', num: true, get: r => r.map_version_number || 1 },
+			{ key: 'created', label: 'Created', get: r => r.map_date_created || '', render: r => el('span', 'muted small', r.map_date_created || '—') }
+		],
+		filters: [{ key: 'program', label: 'Programs', get: r => r.program_name || 'Unknown' }],
+		rowActions: r => [{ label: 'Remove mapping', danger: true, run: () => deleteMapping(r) }]
+	});
+	mappingsTable.reload();
+}
+
+function deleteMapping(row) {
+	if (!confirm('Remove this mapping? The assessment question, CO and SO will not be deleted.')) return;
+	apiPost(API_RUBRICS + '?action=delete_mapping', { mapping_id: row.mapping_id })
+		.then(expectSuccess)
+		.then(() => { toast('Mapping removed.', 'success'); mappingsTable.reload(); })
+		.catch(err => toast(err.message, 'error'));
+}
+
+function createMapping() {
+	Promise.all([
+		apiGet(API_RUBRICS + '?action=assessments'),
+		apiGet(API_RUBRICS + '?action=course_outcomes'),
+		apiGet(API_RUBRICS + '?action=student_outcomes' + (currentRubricsProgram() ? '&program_id=' + encodeURIComponent(currentRubricsProgram()) : ''))
+	]).then(([assess, cos, sos]) => {
+		const assessmentOpts = [];
+		const coOpts = [];
+		const soOpts = [];
+		Promise.all((assess.data || []).map(a =>
+			apiGet(API_RUBRICS + '?action=assessment&id=' + a.assessment_id).then(r => {
+				(r.data.contents || []).forEach(c => assessmentOpts.push({
+					value: c.assessment_content_id,
+					label: 'v' + (a.ass_version_number || 1) + ' — ' + c.ass_content_question
+				}));
+			})
+		)).then(() => Promise.all((cos.data || []).map(co =>
+			apiGet(API_RUBRICS + '?action=course_outcome&id=' + co.co_id).then(r => {
+				(r.data.contents || []).forEach(c => coOpts.push({
+					value: c.co_content_id,
+					label: 'CO v' + (co.co_version_number || 1) + ' — ' + c.co_content_text
+				}));
+			})
+		))).then(() => Promise.all((sos.data || []).map(so =>
+			apiGet(API_RUBRICS + '?action=student_outcome&id=' + so.so_id).then(r => {
+				(r.data.contents || []).forEach(c => soOpts.push({
+					value: c.so_content_id,
+					label: (so.program_name || 'SO') + ' — ' + c.so_content_text
+				}));
+			})
+		))).then(() => {
+			if (!assessmentOpts.length || !coOpts.length || !soOpts.length) {
+				toast('Create at least one evaluation form, one course outcome and one student outcome before mapping.', 'error');
+				return;
+			}
+			openMappingForm(assessmentOpts, coOpts, soOpts);
+		});
+	}).catch(err => toast(err.message, 'error'));
+}
+
+function openMappingForm(assessmentOpts, coOpts, soOpts) {
+	const form = el('form', 'stacked-form flat');
+	const fields = [
+		{ name: 'assessment_content_id', label: 'Assessment question', options: assessmentOpts },
+		{ name: 'co_content_id', label: 'Course Outcome', options: coOpts },
+		{ name: 'so_content_id', label: 'Student Outcome', options: soOpts }
+	];
+	fields.forEach(f => {
+		const wrap = el('div', 'fm-field');
+		const l = el('label', null, f.label);
+		const sel = document.createElement('select');
+		sel.name = f.name;
+		setSelectOptions(sel, f.options, '', 'Select…');
+		l.appendChild(sel);
+		wrap.appendChild(l);
+		form.appendChild(wrap);
+	});
+	const actions = el('div', 'modal-actions');
+	actions.append(
+		makeBtn('Cancel', 'btn-outline', () => closeModal('dynModal')),
+		Object.assign(el('button', 'btn btn-primary', 'Create mapping'), { type: 'submit' })
+	);
+	form.appendChild(actions);
+	form.addEventListener('submit', e => {
+		e.preventDefault();
+		const v = Object.fromEntries(new FormData(form));
+		apiPost(API_RUBRICS + '?action=save_mapping', {
+			assessment_content_id: v.assessment_content_id,
+			co_content_id: v.co_content_id,
+			so_content_id: v.so_content_id,
+			version_number: 1
+		}).then(expectSuccess).then(() => {
+			toast('Mapping created.', 'success');
+			closeModal('dynModal');
+			if (mappingsTable) mappingsTable.reload();
+		}).catch(err => toast(err.message, 'error'));
+	});
+	showDyn('Add mapping', form);
+}
+
+// =========================================================================
+// Progress
+// =========================================================================
+
+let progressInitialised = false;
+
+function initProgressPage() {
+	if (progressInitialised) return;
+	progressInitialised = true;
+
+	loadLookups().then(() => {
+		const schoolSel = document.getElementById('progressSchool');
+		const progSel = document.getElementById('progressProgram');
+		lookups.schools.forEach(s => {
+			const o = el('option', null, s.school_name); o.value = String(s.school_id);
+			schoolSel.appendChild(o);
+		});
+		schoolSel.addEventListener('change', () => {
+			if (!schoolSel.value) {
+				setSelectOptions(progSel, [], '', 'All programs');
+				progSel.disabled = true;
+			} else {
+				setSelectOptions(progSel, programsOfSchool(schoolSel.value).map(p => ({ value: p.program_id, label: p.program_name })), '', 'All programs');
+				progSel.disabled = false;
+			}
+		});
+	}).catch(err => console.error(err));
+
+	apiGet(API_PROGRESS + '?action=dashboard').then(r => {
+		if (!r || r.success === false) return;
+		const years = r.data.years || [];
+		const sel = document.getElementById('progressYear');
+		years.forEach(y => {
+			const o = el('option', null, String(y)); o.value = String(y);
+			sel.appendChild(o);
+		});
+	}).catch(() => {});
+
+	loadProgress();
+}
+
+function loadProgress() {
+	const year = document.getElementById('progressYear').value || '';
+	const school = document.getElementById('progressSchool').value || '';
+	const prog = document.getElementById('progressProgram').value || '';
+	const params = new URLSearchParams({ action: 'dashboard' });
+	if (year) params.set('year', year);
+	if (school) params.set('school_id', school);
+	if (prog) params.set('program_id', prog);
+
+	apiGet(API_PROGRESS + '?' + params.toString()).then(r => {
+		if (!r || r.success === false) throw new Error(r && r.message);
+		const d = r.data;
+
+		const stats = document.getElementById('progressStats');
+		stats.replaceChildren();
+		const card = (label, val, sub, trendClass) => {
+			const c = el('div', 'stat-card');
+			c.append(
+				el('p', 'stat-label', label),
+				el('h3', 'stat-value', String(val)),
+				el('p', 'stat-trend ' + (trendClass || ''), sub)
+			);
+			return c;
+		};
+		stats.append(
+			card('Total interns', d.total_interns, d.undeployed + ' undeployed', 'trend-blue'),
+			card('Deployed', d.deployed, d.total_interns ? Math.round((d.deployed / d.total_interns) * 100) + '% of total' : '—', 'trend-up'),
+			card('Undeployed', d.undeployed, 'Awaiting deployment', ''),
+			card('Grading complete', d.grading.total_graded, d.grading.total ? Math.round((d.grading.total_graded / d.grading.total) * 100) + '% of internships' : '—', '')
+		);
+
+		const bySchool = document.getElementById('progressBySchool');
+		bySchool.replaceChildren();
+		if (!d.by_school.length) {
+			bySchool.appendChild(el('p', 'empty-state', 'No data to display.'));
+		} else {
+			d.by_school.forEach(s => {
+				const pct = s.total ? Math.round((s.deployed / s.total) * 100) : 0;
+				bySchool.appendChild(buildBar(s.school_name, pct, s.deployed + ' of ' + s.total + ' interns deployed'));
+			});
+		}
+
+		const grade = document.getElementById('progressGrading');
+		grade.replaceChildren();
+		if (!d.grading.total) {
+			grade.appendChild(el('p', 'empty-state', 'No internships in scope yet.'));
+		} else {
+			grade.appendChild(buildBar('Industry partner grading', Math.round((d.grading.supervisor_graded / d.grading.total) * 100),
+				d.grading.supervisor_graded + ' of ' + d.grading.total + ' complete'));
+			grade.appendChild(buildBar('IO grading', Math.round((d.grading.io_graded / d.grading.total) * 100),
+				d.grading.io_graded + ' of ' + d.grading.total + ' complete'));
+			grade.appendChild(buildBar('Total grade finalized', Math.round((d.grading.total_graded / d.grading.total) * 100),
+				d.grading.total_graded + ' of ' + d.grading.total + ' complete'));
+		}
+	}).catch(err => {
+		const stats = document.getElementById('progressStats');
+		stats.replaceChildren();
+		stats.appendChild(el('p', 'empty-state', 'Could not load progress data: ' + err.message));
+	});
+}
+
+// =========================================================================
+// Reports
+// =========================================================================
+
+let reportsInitialised = false;
+let reportsTable;
+
+const REPORT_TYPES = [
+	{ value: 'All', label: 'All reports' },
+	{ value: 'DR', label: 'Deployment Report (DR)' },
+	{ value: 'IR', label: 'Industry Report (IR)' },
+	{ value: 'SR', label: 'Status Report (SR)' },
+	{ value: 'IATAR', label: 'Internship Assessment Trend Analysis (IATAR)' },
+	{ value: 'ISOPR', label: 'Intern Student Outcomes Performance (ISOPR)' },
+	{ value: 'PDR', label: 'Past Data Report (PDR)' },
+	{ value: 'Other', label: 'Other / custom' }
+];
+
+function initReportsPage() {
+	if (reportsInitialised) return;
+	reportsInitialised = true;
+	loadReports();
+}
+
+function loadReports() {
+	if (reportsTable) { reportsTable.reload(); return; }
+	reportsTable = new DataTable({
+		key: 'reports',
+		prefix: 'rp_',
+		mount: 'reportsMount',
+		searchPlaceholder: 'Search report title, filename, remarks…',
+		id: r => r.report_id,
+		load: () => apiGet(API_REPORTS + '?action=list').then(r => {
+			if (!r || r.success === false) throw new Error(r && r.message);
+			return r.data || [];
+		}),
+		onAdd: () => openCreateReport(),
+		addLabel: 'Create report',
+		columns: [
+			{ key: 'id', label: 'ID', num: true, get: r => Number(r.report_id), render: r => el('span', 'mono', '#' + r.report_id) },
+			{ key: 'title', label: 'Title', sticky: true, get: r => r.report_title || '', render: r => el('strong', null, r.report_title || '—') },
+			{ key: 'year', label: 'Year', num: true, get: r => r.report_year || '' },
+			{ key: 'filename', label: 'File', get: r => r.report_filename || '' },
+			{ key: 'created', label: 'Created', get: r => r.report_date_created || '', render: r => el('span', 'muted small', r.report_date_created || '—') },
+			{ key: 'archived', label: 'Status', get: r => r.report_is_archived ? 'Archived' : 'Active', render: r => el('span', 'badge ' + (r.report_is_archived ? 'badge-archived' : 'badge-active'), r.report_is_archived ? 'Archived' : 'Active') }
+		],
+		filters: [{ key: 'status', label: 'Statuses', get: r => r.report_is_archived ? 'Archived' : 'Active' }],
+		rowActions: r => [
+			{ label: 'Download CSV', run: () => { window.location.href = API_REPORTS + '?action=download&id=' + r.report_id; } },
+			{ label: 'Edit', run: () => editReport(r) },
+			{ label: 'Archive', danger: true, run: () => archiveReport(r) }
+		]
+	});
+	reportsTable.reload();
+}
+
+function openCreateReport() {
+	Promise.all([
+		loadLookups().catch(() => {}),
+		apiGet(API_PROGRESS + '?action=dashboard').catch(() => ({ success: false }))
+	]).then(([_, yearsRes]) => {
+		const yearOpts = [{ value: '', label: 'All years' }];
+		if (yearsRes && yearsRes.success) (yearsRes.data.years || []).forEach(y => yearOpts.push({ value: String(y), label: String(y) }));
+
+		const form = el('form', 'stacked-form flat two-col');
+
+		const f1 = fieldWrap('Title', (() => { const i = document.createElement('input'); i.name = 'title'; i.required = true; i.placeholder = 'e.g. 2026 Deployment Report'; return i; })());
+		const f2 = fieldWrap('Report type', (() => {
+			const sel = document.createElement('select'); sel.name = 'type';
+			REPORT_TYPES.forEach(t => { const o = el('option', null, t.label); o.value = t.value; sel.appendChild(o); });
+			return sel;
+		})());
+		const f3 = fieldWrap('Year', (() => {
+			const sel = document.createElement('select'); sel.name = 'year';
+			yearOpts.forEach(y => { const o = el('option', null, y.label); o.value = y.value; sel.appendChild(o); });
+			return sel;
+		})());
+		const f4 = fieldWrap('School', (() => {
+			const sel = document.createElement('select'); sel.name = 'school_id';
+			const o0 = el('option', null, 'All schools'); o0.value = ''; sel.appendChild(o0);
+			lookups.schools.forEach(s => { const o = el('option', null, s.school_name); o.value = String(s.school_id); sel.appendChild(o); });
+			return sel;
+		})());
+		const f5 = fieldWrap('Program', (() => {
+			const sel = document.createElement('select'); sel.name = 'program_id';
+			const o0 = el('option', null, 'All programs'); o0.value = ''; sel.appendChild(o0);
+			sel.disabled = true;
+			return sel;
+		})());
+		const f6 = fieldWrap('Remarks', (() => { const i = document.createElement('input'); i.name = 'remarks'; i.placeholder = 'Optional notes'; return i; })());
+		[f1, f2, f3, f4, f5, f6].forEach(f => form.appendChild(f));
+
+		f4.querySelector('select').addEventListener('change', e => {
+			const p = f5.querySelector('select');
+			if (!e.target.value) {
+				setSelectOptions(p, [], '', 'All programs'); p.disabled = true;
+			} else {
+				const opts = programsOfSchool(e.target.value).map(x => ({ value: x.program_id, label: x.program_name }));
+				setSelectOptions(p, opts, '', 'All programs'); p.disabled = false;
+			}
+		});
+
+		const actions = el('div', 'modal-actions');
+		const cancel = makeBtn('Cancel', 'btn-outline', () => closeModal('dynModal'));
+		const save = el('button', 'btn btn-primary', 'Create report');
+		save.type = 'submit';
+		actions.append(cancel, save);
+		form.appendChild(actions);
+
+		form.addEventListener('submit', e => {
+			e.preventDefault();
+			const v = Object.fromEntries(new FormData(form));
+			save.disabled = true;
+			apiPost(API_REPORTS + '?action=create', {
+				title: v.title,
+				type: v.type,
+				year: v.year || null,
+				school_id: v.school_id || null,
+				program_id: v.program_id || null,
+				remarks: v.remarks || null
+			}).then(expectSuccess).then(() => {
+				toast('Report created.', 'success');
+				closeModal('dynModal');
+				if (reportsTable) reportsTable.reload();
+			}).catch(err => toast(err.message, 'error')).finally(() => { save.disabled = false; });
+		});
+
+		showDyn('Create report', form, { wide: true });
+	});
+}
+
+function editReport(r) {
+	const form = el('form', 'stacked-form flat');
+	form.append(
+		fieldWrap('Title', (() => { const i = document.createElement('input'); i.name = 'title'; i.value = r.report_title || ''; return i; })()),
+		fieldWrap('Remarks', (() => { const i = document.createElement('input'); i.name = 'remarks'; i.value = r.report_remarks_text || ''; return i; })())
+	);
+	const actions = el('div', 'modal-actions');
+	actions.append(
+		makeBtn('Cancel', 'btn-outline', () => closeModal('dynModal')),
+		Object.assign(el('button', 'btn btn-primary', 'Save'), { type: 'submit' })
+	);
+	form.appendChild(actions);
+	form.addEventListener('submit', e => {
+		e.preventDefault();
+		const v = Object.fromEntries(new FormData(form));
+		apiPost(API_REPORTS + '?action=update', { report_id: r.report_id, title: v.title, remarks: v.remarks })
+			.then(expectSuccess)
+			.then(() => { toast('Report updated.', 'success'); closeModal('dynModal'); reportsTable.reload(); })
+			.catch(err => toast(err.message, 'error'));
+	});
+	showDyn('Edit report', form);
+}
+
+function archiveReport(r) {
+	if (!confirm('Archive "' + (r.report_title || ('#' + r.report_id)) + '"?')) return;
+	apiPost(API_REPORTS + '?action=archive', { report_id: r.report_id })
+		.then(expectSuccess)
+		.then(() => { toast('Report archived.', 'success'); reportsTable.reload(); })
+		.catch(err => toast(err.message, 'error'));
 }
 
 // =========================================================================
@@ -1485,6 +2550,11 @@ function showPage(pageId) {
 		btn.classList.toggle('nav-active', btn.getAttribute('data-page') === pageId);
 	});
 
+	if (pageId === 'dashboard') initDashboardPage();
+	if (pageId === 'rubrics') initRubricsPage();
+	if (pageId === 'progress') initProgressPage();
+	if (pageId === 'reports') initReportsPage();
+
 	setParams({ tab: pageId === 'dashboard' ? null : pageId });
 	if (window.innerWidth < 768) updateLayout(true);
 }
@@ -1502,7 +2572,7 @@ profileMenuContainer.addEventListener('mouseleave', () => profilePanel.classList
 document.addEventListener('click', () => profilePanel.classList.remove('show'));
 
 function handleLogout() {
-	window.location.replace('../login/login.php');
+	window.location.replace('../login/logout.php');
 }
 
 window.addEventListener('resize', () => updateLayout(isCollapsed));
@@ -1519,7 +2589,9 @@ document.addEventListener('DOMContentLoaded', function () {
 	internTable = buildInternTable();
 	companyTable = buildCompanyTable();
 	supervisorTable = buildSupervisorTable();
+	userTable = buildUserTable();
 	renderHome();
+	initDashboardPage();
 
 	loadLookups().catch(err => console.error('Could not load schools and programs:', err));
 	showMasterlistView(p.get('view') || 'home');
@@ -1527,4 +2599,8 @@ document.addEventListener('DOMContentLoaded', function () {
 	internTable.reload(true);
 	companyTable.reload(true);
 	supervisorTable.reload(true);
+	userTable.reload(true);
+
+	// Fill the header avatar with the officer's photo or initials.
+	refreshOfficerAvatar();
 });

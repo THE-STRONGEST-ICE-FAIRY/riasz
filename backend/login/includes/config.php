@@ -60,6 +60,9 @@ const MAX_TAB_ACCOUNTS = 10;             // max simultaneously signed-in browser
 const PASSWORD_MIN_LENGTH = 12;
 const PASSWORD_MAX_BYTES  = 72;         // bcrypt ignores everything after 72 bytes
 
+const PASSWORD_BREACH_CHECK   = true;   // query HIBP k-anonymity API on password reset
+const PASSWORD_BREACH_TIMEOUT = 2;      // seconds; fail open if the API is unreachable
+
 // ---------------------------------------------------------------------------
 // One-time passwords (seconds unless noted)
 // ---------------------------------------------------------------------------

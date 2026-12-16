@@ -371,6 +371,7 @@ h1 {
 
 .badge-active { background-color: #dcfce7; color: #166534; }
 .badge-archived { background-color: #fef3c7; color: #92400e; }
+.badge-pending { background: #fef3c7; color: #92400e; }   /* amber, matches .role-officer */
 
 /* Stats Grid */
 .stats-grid {

@@ -1,195 +1,21 @@
-/* RIAS login page
- * 1 helpers  2 landing page  3 legal modal  4 auth modal (sign in / OTP / forgot)  5 boot
- * All server talk goes through api() -> handler.php. */
+/* RIAS auth flow — legal modal + sign in / OTP / forgot modal.
+ * Depends on js/common.js (window.RIAS). */
 (function () {
   'use strict';
 
-  /* ======================================================================
-   * 1. Helpers
-   * ==================================================================== */
-  var $ = function (sel, root) { return (root || document).querySelector(sel); };
-  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
-  var nowSec = function () { return Math.floor(Date.now() / 1000); };
-
-  var store = {
-    get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
-    set: function (k, v) { try { sessionStorage.setItem(k, String(v)); } catch (e) { /* private mode */ } },
-    del: function (k) { try { sessionStorage.removeItem(k); } catch (e) { /* ignore */ } },
-    int: function (k) { var n = parseInt(store.get(k), 10); return isNaN(n) ? 0 : n; }
-  };
-
-  var KEY = {
-    legal: 'rias.legalAccepted',
-    otpEmail: 'rias.otpEmail',
-    otpExpires: 'rias.otpExpiresAt',
-    otpResend: 'rias.otpResendAt',
-    otpLock: 'rias.otpLockUntil',
-    forgot: 'rias.forgotUntil'
-  };
-
-  var DOMAINS = (document.body.dataset.domains || '').split(',').filter(Boolean);
-  var CSRF = ($('meta[name="csrf-token"]') || {}).content || '';
-
-  function getTabId() {
-    var id = store.get('tabId');
-    if (!id) {
-      if (window.crypto && crypto.randomUUID) {
-        id = crypto.randomUUID();
-      } else {
-        var b = new Uint8Array(16);
-        crypto.getRandomValues(b);
-        id = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
-      }
-      store.set('tabId', id);
-    }
-    return id;
-  }
-
-  function emailAllowed(email) {
-    if (!DOMAINS.length) return true;
-    email = email.toLowerCase();
-    return DOMAINS.some(function (d) { return email.slice(-d.length) === d.toLowerCase(); });
-  }
-
-  function domainMessage() {
-    return 'Invalid email address. Please use ' + DOMAINS.join(' or ') + '.';
-  }
-
-  function fmtWait(sec) {
-    sec = Math.max(0, sec);
-    var m = Math.floor(sec / 60), s = sec % 60;
-    return m ? m + 'm ' + (s < 10 ? '0' : '') + s + 's' : s + 's';
-  }
-
-  /* One request helper: always resolves to an object {status, message, ...}. */
-  function api(action, payload) {
-    var body = Object.assign({ action: action, tabId: getTabId() }, payload || {});
-    return fetch('handler.php', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': CSRF },
-      body: JSON.stringify(body)
-    }).then(function (res) {
-      return res.json().catch(function () { return { status: 'error', message: 'Unexpected server response.' }; })
-        .then(function (data) { data.httpStatus = res.status; return data; });
-    }).catch(function () {
-      return { status: 'error', code: 'network', message: 'Connection error. Please try again later.' };
-    });
-  }
-
-  /* Blocks clicks while a request runs. `busy` also guards against double-submits from the keyboard. */
-  var blocker = $('#click-blocker');
-  var busy = false;
-  function setBusy(on) {
-    busy = on;
-    blocker.hidden = !on;
-  }
-
-  function clearOtpState() {
-    [KEY.otpEmail, KEY.otpExpires, KEY.otpResend, KEY.otpLock].forEach(store.del);
-  }
+  var RIAS = window.RIAS;
+  var $ = RIAS.$, $$ = RIAS.$$;
+  var store = RIAS.store, KEY = RIAS.KEY;
+  var nowSec = RIAS.nowSec;
+  var api = RIAS.api;
+  var fmtWait = RIAS.fmtWait;
+  var trapBackdrop = RIAS.trapBackdrop;
+  var DOMAINS = RIAS.DOMAINS;
+  var setBusy = RIAS.setBusy;
+  var clearOtpState = RIAS.clearOtpState;
 
   /* ======================================================================
-   * 2. Landing page
-   * ==================================================================== */
-  var nav = $('.nav');
-  var header = $('.header');
-  var headerH = header.offsetHeight;
-  var indicator = $('.scroll-indicator');
-
-  var scrollTick = false;
-  var indicatorArmed = false;
-
-  function onScroll() {
-    if (scrollTick) return;
-    scrollTick = true;
-    requestAnimationFrame(function () {
-      scrollTick = false;
-      nav.classList.toggle('fixed', window.scrollY > headerH);
-      indicator.classList.toggle('visible', indicatorArmed && window.scrollY === 0);
-    });
-  }
-  window.addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
-
-  // Scroll indicator appears 3 seconds after load, while at the top.
-  window.addEventListener('load', function () {
-    setTimeout(function () { indicatorArmed = true; onScroll(); }, 3000);
-  });
-
-  $('.hero-content').classList.add('float-in');
-
-  function setSectionExpanded(section, expanded) {
-    if (expanded) {
-      if (section.classList.contains('active')) return;
-      section.classList.add('active');
-      section.style.maxHeight = section.scrollHeight + 'px';
-      var finishExpansion = function (event) {
-        if (event.target !== section || event.propertyName !== 'max-height') return;
-        section.removeEventListener('transitionend', finishExpansion);
-        if (section.classList.contains('active')) section.style.maxHeight = 'none';
-      };
-      section.addEventListener('transitionend', finishExpansion);
-      return;
-    }
-
-    if (!section.classList.contains('active')) return;
-    section.style.maxHeight = section.scrollHeight + 'px';
-    // Measure the expanded state before animating closed.
-    void section.offsetHeight;
-    section.classList.remove('active');
-    section.style.maxHeight = '50px';
-  }
-
-  // Collapsible sections (click or Enter/Space on the heading)
-  $$('.content').forEach(function (section) {
-    var h = $('h1', section);
-    h.tabIndex = 0;
-    h.setAttribute('role', 'button');
-    h.setAttribute('aria-expanded', 'false');
-
-    function toggle() {
-      var open = !section.classList.contains('active');
-      setSectionExpanded(section, open);
-      h.setAttribute('aria-expanded', String(open));
-    }
-    h.addEventListener('click', toggle);
-    h.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-    });
-  });
-
-  function openSection(id) {
-    var section = document.getElementById(id);
-    if (!section) return;
-    setSectionExpanded(section, true);
-    $('h1', section).setAttribute('aria-expanded', 'true');
-    // wait for the expand transition (0.3s) so the final position is right
-    setTimeout(function () {
-      var top = section.getBoundingClientRect().top + window.scrollY - headerH - 10;
-      window.scrollTo({ top: top, behavior: 'smooth' });
-    }, 300);
-  }
-
-  // Any in-page link (#about, #privacy-policy, ...) from nav, footer or modals
-  document.addEventListener('click', function (e) {
-    var link = e.target.closest('a[href^="#"]');
-    if (!link || link.id === 'open-sign-in') return;
-
-    var id = link.getAttribute('href').slice(1);
-    if (!id || !document.getElementById(id)) return;
-
-    e.preventDefault();
-    if (auth.isOpen()) {
-      auth.close();
-      setTimeout(function () { openSection(id); }, 350);
-    } else {
-      openSection(id);
-    }
-  });
-
-  /* ======================================================================
-   * 3. Legal modal (privacy policy + terms, shown before first sign-in)
+   * Legal modal (privacy policy + terms, shown before first sign-in)
    * ==================================================================== */
   var legal = (function () {
     var modal = $('#privacy-policy-modal');
@@ -228,7 +54,7 @@
     window.addEventListener('resize', refresh);
     agree.addEventListener('change', refresh);
     $('.close-btn', modal).addEventListener('click', close);
-    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    trapBackdrop(modal, close);
 
     proceed.addEventListener('click', function () {
       store.set(KEY.legal, '1');
@@ -240,13 +66,12 @@
   })();
 
   /* ======================================================================
-   * 4. Auth modal (sign in / OTP / forgot password)
+   * Auth modal (sign in / OTP / forgot password)
    * ==================================================================== */
   var auth = (function () {
     var modal = $('#sign-in-modal');
     var content = $('.modal-content', modal);
     var timers = [];
-    var current = null;
 
     function every(fn, ms) {
       var id = setInterval(fn, ms);
@@ -259,13 +84,11 @@
       timers = [];
     }
 
-    /* --- view plumbing --- */
     function show(name, ctx) {
       clearTimers();
       var tpl = $('#tpl-' + name);
       content.innerHTML = '';
       content.appendChild(tpl.content.cloneNode(true));
-      current = name;
 
       content.scrollTop = 0;
       $('[data-close]', content).addEventListener('click', close);
@@ -280,7 +103,6 @@
       if (first && !first.disabled) first.focus();
     }
 
-    /* Decide which OTP screen to show based on what we remember. */
     function route(name) {
       if (name === 'otp') {
         var live = store.get(KEY.otpEmail) && store.int(KEY.otpExpires) > nowSec();
@@ -308,7 +130,6 @@
 
     function isOpen() { return modal.classList.contains('open'); }
 
-    /* --- small form helpers --- */
     function err(root, name, msg) {
       var el = $('[data-error="' + name + '"]', root);
       if (el) el.textContent = msg || '';
@@ -325,13 +146,11 @@
     }
     function goTo(url) { window.location.replace(url); }
 
-    /* Map a failed API reply onto the right spot in the form. */
     function showApiError(root, res, fallbackField) {
       var field = res.field && $('[data-error="' + res.field + '"]', root) ? res.field : fallbackField || 'form';
       err(root, field, res.message || 'An error occurred. Please try again.');
     }
 
-    /* --- password visibility toggle --- */
     function wireToggle(root) {
       var btn = $('.toggle-password', root);
       if (!btn) return;
@@ -345,9 +164,6 @@
       });
     }
 
-    /* ------------------------------------------------------------------
-     * Views
-     * ---------------------------------------------------------------- */
     var views = {};
 
     views.signin = function (root, form) {
@@ -356,14 +172,14 @@
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (busy) return;
+        if (RIAS.busy) return;
         clearErrors(form);
 
         var email = form.email.value.trim();
         var password = form.password.value;
         var ok = true;
 
-        if (!email || !emailAllowed(email)) { err(form, 'email', domainMessage()); ok = false; }
+        if (!email || !RIAS.emailAllowed(email)) { err(form, 'email', RIAS.domainMessage()); ok = false; }
         if (!password) { err(form, 'password', 'Please enter your password.'); ok = false; }
         if (!ok) return;
 
@@ -392,11 +208,11 @@
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (busy) return;
+        if (RIAS.busy) return;
         clearErrors(form);
 
         var email = form.email.value.trim();
-        if (!email || !emailAllowed(email)) { err(form, 'email', domainMessage()); return; }
+        if (!email || !RIAS.emailAllowed(email)) { err(form, 'email', RIAS.domainMessage()); return; }
 
         var btn = $('button[type="submit"]', form);
         btn.disabled = true;
@@ -438,25 +254,23 @@
         show('otp-request');
       });
 
-      // Digits only
       input.addEventListener('input', function () {
         input.value = input.value.replace(/\D/g, '').slice(0, 6);
       });
 
-      // One ticking timer drives: code validity countdown, resend cooldown, failed-attempt lockout.
       every(function () {
         var now = nowSec();
         var left = store.int(KEY.otpExpires) - now;
         var lock = store.int(KEY.otpLock) - now;
         var resendIn = store.int(KEY.otpResend) - now;
 
-        if (left <= 0) {                       // the code expired
+        if (left <= 0) {
           clearOtpState();
           show('otp-request', { message: 'That code expired. Request a new one.' });
           return;
         }
 
-        if (lock > 0) {                        // too many wrong attempts
+        if (lock > 0) {
           input.disabled = true;
           verifyBtn.disabled = true;
           resendBtn.disabled = true;
@@ -465,7 +279,7 @@
           return;
         }
 
-        if (input.disabled && !busy) {         // lockout just ended
+        if (input.disabled && !RIAS.busy) {
           input.disabled = false;
           err(form, 'form', '');
           clearOtpState();
@@ -473,7 +287,7 @@
           return;
         }
 
-        if (!busy) verifyBtn.disabled = false;
+        if (!RIAS.busy) verifyBtn.disabled = false;
         submitLabel(verifyBtn, 'VERIFY OTP (' + fmtWait(left) + ')');
         resendBtn.disabled = resendIn > 0;
         resendBtn.textContent = resendIn > 0 ? 'Resend OTP (' + resendIn + 's)' : 'Resend OTP';
@@ -481,7 +295,7 @@
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (busy || input.disabled) return;
+        if (RIAS.busy || input.disabled) return;
         clearErrors(form);
 
         var code = input.value.trim();
@@ -514,7 +328,7 @@
       });
 
       resendBtn.addEventListener('click', function () {
-        if (busy || resendBtn.disabled) return;
+        if (RIAS.busy || resendBtn.disabled) return;
         clearErrors(form);
         resendBtn.disabled = true;
         resendBtn.textContent = 'Sending...';
@@ -542,14 +356,13 @@
       var sent = $('[data-sent]', root);
       var intro = $('[data-intro]', root);
 
-      // Cooldown after a request (survives closing and reopening the modal)
       every(function () {
         var wait = store.int(KEY.forgot) - nowSec();
         if (wait > 0) {
           emailInput.disabled = true;
           btn.disabled = true;
           err(form, 'form', 'Please wait ' + fmtWait(wait) + ' before trying again.');
-        } else if (emailInput.disabled && !busy) {
+        } else if (emailInput.disabled && !RIAS.busy) {
           emailInput.disabled = false;
           btn.disabled = false;
           err(form, 'form', '');
@@ -561,11 +374,11 @@
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        if (busy || emailInput.disabled) return;
+        if (RIAS.busy || emailInput.disabled) return;
         clearErrors(form);
 
         var email = emailInput.value.trim();
-        if (!email || !emailAllowed(email)) { err(form, 'email', domainMessage()); return; }
+        if (!email || !RIAS.emailAllowed(email)) { err(form, 'email', RIAS.domainMessage()); return; }
 
         btn.disabled = true;
         submitLabel(btn, 'Sending...');
@@ -591,38 +404,17 @@
       });
     };
 
-    // Esc closes whichever modal is open
     document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape' || busy) return;
+      if (e.key !== 'Escape' || RIAS.busy) return;
       if (isOpen()) close();
       else if (legal.isOpen()) legal.close();
     });
 
-    // Clicking the dark backdrop closes the sign-in modal too
-    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    trapBackdrop(modal, close);
 
     return { open: open, close: close, isOpen: isOpen };
   })();
 
-  /* ======================================================================
-   * 5. Boot
-   * ==================================================================== */
-
-  // "SIGN IN" in the nav: scroll to the top first, then open.
-  $('#open-sign-in').addEventListener('click', function (e) {
-    e.preventDefault();
-    if (window.scrollY === 0) { auth.open(); return; }
-
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    var started = Date.now();
-    (function wait() {
-      if (window.scrollY === 0 || Date.now() - started > 1500) auth.open();
-      else requestAnimationFrame(wait);
-    })();
-  });
-
-  // If this browser tab is already signed in, skip the form.
-  api('whoami').then(function (res) {
-    if (res.authenticated && res.redirect) window.location.replace(res.redirect);
-  });
+  RIAS.legal = legal;
+  RIAS.auth = auth;
 })();

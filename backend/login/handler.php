@@ -9,7 +9,11 @@
 require __DIR__ . '/includes/bootstrap.php';
 require __DIR__ . '/includes/db.php';
 require __DIR__ . '/includes/auth.php';
-require __DIR__ . '/includes/actions.php';
+require __DIR__ . '/includes/actions/shared.php';
+require __DIR__ . '/includes/actions/login.php';
+require __DIR__ . '/includes/actions/otp.php';
+require __DIR__ . '/includes/actions/password.php';
+require __DIR__ . '/includes/actions/session.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');

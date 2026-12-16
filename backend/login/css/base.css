@@ -1,0 +1,110 @@
+/* ==========================================================================
+   RIAS - base styles (loaded by login.php AND reset.php)
+   1 Tokens & base   2 Header   Hero shell   11 Responsive bits
+   ========================================================================== */
+
+/* 1. Tokens & base ------------------------------------------------------- */
+:root {
+  --blue: #213B9A;
+  --blue-dark: #1a2f7a;
+  --orange: #FBAF41;
+  --text: #222;
+  --border: #ddd;
+  --danger: #c62828;
+  --ok: #1b7a3a;
+  --header-h: 80px;
+  --hero-overlay: rgba(0, 0, 0, 0.7);   /* darkness over the hero photo */
+  --font-body: 'Lora', serif;
+  --font-display: 'Inria Serif', serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html { min-height: 100%; }
+
+body {
+  min-height: 100%;
+  font-family: var(--font-body);
+  color: var(--text);
+  padding-top: var(--header-h);
+}
+
+body.modal-open { overflow: hidden; }
+
+.no-select { user-select: none; }
+
+[hidden] { display: none !important; }
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+#click-blocker {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  cursor: wait;
+}
+
+/* 2. Header -------------------------------------------------------------- */
+.header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--header-h);
+  display: flex;
+  background: #f8f9fa;
+  border-bottom: 2px solid var(--border);
+  z-index: 1000;
+}
+
+.header .container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 0 50px;
+}
+
+.rias-logo { max-height: 60px; width: auto; }
+.header-logo { max-height: 120px; width: auto; }
+
+/* Hero shell (login.php's hero + reset.php's reset-hero) ----------------- */
+.hero {
+  position: relative;
+  isolation: isolate;                      /* keeps the dark overlay above the photo, below the text */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 85vh;
+  width: 100%;
+  margin-bottom: 60px;
+  color: #fff;
+  text-align: center;
+  background: url(../../../assets/bg_login.png) no-repeat center center / cover fixed;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--hero-overlay);
+  z-index: -1;
+}
+
+/* 11. Responsive --------------------------------------------------------- */
+@media (max-width: 768px) {
+  .header .container { padding: 0 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

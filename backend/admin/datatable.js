@@ -29,7 +29,6 @@ function setParams(obj) {
 	history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
 }
 
-// Spreadsheet apps treat cells starting with = + - @ as formulas.
 function csvSafe(v) {
 	let s = String(v ?? '');
 	if (/^[=+\-@]/.test(s)) s = "'" + s;
@@ -57,7 +56,6 @@ class DataTable {
 		this.render();
 	}
 
-	// ---------- preferences & URL ----------
 	loadPref(k, d) {
 		try {
 			const v = localStorage.getItem('dt_' + this.cfg.key + '_' + k);
@@ -99,7 +97,6 @@ class DataTable {
 		history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
 	}
 
-	// ---------- shell ----------
 	buildShell() {
 		const root = this.root;
 		root.innerHTML = '';
@@ -170,29 +167,70 @@ class DataTable {
 		return b;
 	}
 
+	// Filter rendering: supports `typable: true` for a text-input combobox that
+	// does substring matching, alongside the classic <select> for exact matching.
 	renderFilters() {
 		this.filterBox.innerHTML = '';
 		(this.cfg.filters || []).forEach(f => {
-			const sel = el('select', 'dt-select');
-			sel.setAttribute('aria-label', f.label);
-			const all = el('option', null, 'All ' + f.label.toLowerCase());
-			all.value = '';
-			sel.appendChild(all);
 			const vals = [...new Set(this.rows.map(r => String(f.get(r))))].sort((a, b) => a.localeCompare(b));
 			const cur = this.filters[f.key];
 			if (cur && !vals.includes(cur)) vals.push(cur);
-			vals.forEach(v => { const o = el('option', null, v); o.value = v; sel.appendChild(o); });
-			sel.value = cur || '';
-			sel.addEventListener('change', () => {
-				if (sel.value) this.filters[f.key] = sel.value; else delete this.filters[f.key];
-				this.page = 1;
-				this.render();
-			});
-			this.filterBox.appendChild(sel);
+
+			if (f.typable) {
+				const listId = 'dt_flt_' + this.cfg.key + '_' + f.key;
+				const wrap = el('span', 'dt-combo-wrap');
+				const input = el('input', 'dt-select');
+				input.type = 'text';
+				input.placeholder = 'All ' + f.label.toLowerCase();
+				input.setAttribute('list', listId);
+				input.setAttribute('aria-label', f.label);
+				input.value = cur || '';
+				input.title = 'Type to filter. Leave empty to show all.';
+
+				const dl = document.createElement('datalist');
+				dl.id = listId;
+				vals.forEach(v => { const o = document.createElement('option'); o.value = v; dl.appendChild(o); });
+
+				let timer;
+				input.addEventListener('input', () => {
+					clearTimeout(timer);
+					timer = setTimeout(() => {
+						if (input.value) this.filters[f.key] = input.value;
+						else delete this.filters[f.key];
+						this.page = 1;
+						this.render();
+					}, 200);
+				});
+				// Pressing Enter applies the filter immediately.
+				input.addEventListener('keydown', e => {
+					if (e.key !== 'Enter') return;
+					clearTimeout(timer);
+					if (input.value) this.filters[f.key] = input.value;
+					else delete this.filters[f.key];
+					this.page = 1;
+					this.render();
+				});
+
+				wrap.append(input, dl);
+				this.filterBox.appendChild(wrap);
+			} else {
+				const sel = el('select', 'dt-select');
+				sel.setAttribute('aria-label', f.label);
+				const all = el('option', null, 'All ' + f.label.toLowerCase());
+				all.value = '';
+				sel.appendChild(all);
+				vals.forEach(v => { const o = el('option', null, v); o.value = v; sel.appendChild(o); });
+				sel.value = cur || '';
+				sel.addEventListener('change', () => {
+					if (sel.value) this.filters[f.key] = sel.value; else delete this.filters[f.key];
+					this.page = 1;
+					this.render();
+				});
+				this.filterBox.appendChild(sel);
+			}
 		});
 	}
 
-	// ---------- data ----------
 	reload(silent) {
 		if (!silent) { this.status = 'loading'; this.render(); }
 		return this.cfg.load()
@@ -227,7 +265,15 @@ class DataTable {
 			if (q && !this.searchText(row).includes(q)) return false;
 			for (const f of this.cfg.filters || []) {
 				const v = this.filters[f.key];
-				if (v && String(f.get(row)) !== v) return false;
+				if (!v) continue;
+				const rowVal = String(f.get(row));
+				if (f.typable) {
+					// Substring match, case-insensitive
+					if (!rowVal.toLowerCase().includes(String(v).toLowerCase())) return false;
+				} else {
+					// Exact match (original behaviour)
+					if (rowVal !== v) return false;
+				}
 			}
 			return true;
 		});
@@ -276,7 +322,6 @@ class DataTable {
 		this.render();
 	}
 
-	// ---------- rendering ----------
 	render() {
 		const view = this.getView();
 		const pages = Math.max(1, Math.ceil(view.length / this.size));
@@ -495,7 +540,6 @@ class DataTable {
 		this.bulkBar.appendChild(clear);
 	}
 
-	// ---------- menus ----------
 	placeMenu(m, anchor) {
 		document.body.appendChild(m);
 		const r = anchor.getBoundingClientRect();
@@ -537,7 +581,6 @@ class DataTable {
 		this.placeMenu(m, anchor);
 	}
 
-	// ---------- export / print ----------
 	exportRows() {
 		return this.selected.size
 			? this.rows.filter(r => this.selected.has(this.cfg.id(r)))

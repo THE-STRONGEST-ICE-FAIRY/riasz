@@ -1,0 +1,907 @@
+﻿
+========================================
+FILE: actions.php
+========================================
+<?php
+/**
+ * Action implementations for handler.php.
+ * Every response uses the shape {status: "success"|"error", message, ...extras}.
+ */
+
+const GENERIC_OTP_MESSAGE   = 'If this email is registered, a 6-digit code has been sent.';
+const GENERIC_RESET_MESSAGE = 'If this email is registered, a password reset link has been sent.';
+const BAD_CREDENTIALS       = 'Incorrect email or password.';
+
+/** Look up an active (non-archived) account with its school-user row. */
+function find_active_user(PDO $db, string $email): ?array
+{
+    $st = $db->prepare(
+        'SELECT u.user_id, u.user_email, u.user_role,
+                su.schooluser_id, su.schooluser_password
+           FROM users u
+           JOIN schoolusers su ON su.user_id = u.user_id
+          WHERE u.user_email = ? AND u.user_is_archived = 0
+          LIMIT 1'
+    );
+    $st->execute([$email]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/** Validate an email field; ends the request with a field error when invalid. */
+function require_valid_email(array $in): string
+{
+    $email = normalize_email($in['email'] ?? null);
+
+    if ($email === null) {
+        json_out(['status' => 'error', 'field' => 'email', 'message' => 'Please enter a valid email address.'], 422);
+    }
+    if (!email_domain_allowed($email)) {
+        json_out([
+            'status'  => 'error',
+            'field'   => 'email',
+            'message' => 'Invalid email address. Please use ' . allowed_domains_text() . '.',
+        ], 422);
+    }
+    return $email;
+}
+
+// ---------------------------------------------------------------------------
+// login (email + password)
+// ---------------------------------------------------------------------------
+function action_login(PDO $db, array $in, string $tabId): void
+{
+    $email    = require_valid_email($in);
+    $password = $in['password'] ?? null;
+
+    if (!is_string($password) || $password === '' || strlen($password) > 1024) {
+        json_out(['status' => 'error', 'field' => 'password', 'message' => 'Please enter your password.'], 422);
+    }
+
+    $kMail = rl_key('login:e', $email);
+    $kIp   = rl_key('login:i', client_ip());
+
+    $wait = max(
+        rl_retry_after($db, $kMail, LOGIN_MAX_FAIL_MAIL, LOGIN_WINDOW),
+        rl_retry_after($db, $kIp, LOGIN_MAX_FAIL_IP, LOGIN_WINDOW)
+    );
+    if ($wait > 0) {
+        throttled_out($wait, 'sign-in attempts');
+    }
+
+    $user = find_active_user($db, $email);
+
+    // Always run one password_verify so "no such account" costs the same as "wrong password".
+    $dummy = '$2y$10$abcdefghijklmnopqrstuuwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0';
+    $ok = password_verify($password, $user ? (string) $user['schooluser_password'] : $dummy);
+
+    if (!$user || !$ok) {
+        rl_hit($db, $kMail);
+        rl_hit($db, $kIp);
+        json_out(['status' => 'error', 'field' => 'password', 'message' => BAD_CREDENTIALS], 401);
+    }
+
+    $redirect = role_redirect((string) $user['user_role']);
+    if ($redirect === null) {
+        error_log('[RIAS] unknown role "' . $user['user_role'] . '" for user ' . $user['user_id']);
+        json_out(['status' => 'error', 'message' => 'Your account role is not set up yet. Please contact support.'], 403);
+    }
+
+    if (password_needs_rehash((string) $user['schooluser_password'], PASSWORD_DEFAULT)) {
+        $db->prepare('UPDATE schoolusers SET schooluser_password = ? WHERE schooluser_id = ?')
+           ->execute([password_hash($password, PASSWORD_DEFAULT), $user['schooluser_id']]);
+    }
+
+    rl_clear($db, $kMail);
+    establish_session($tabId, (int) $user['user_id']);
+
+    json_out([
+        'status'   => 'success',
+        'message'  => 'Signed in.',
+        'role'     => normalize_role((string) $user['user_role']),
+        'redirect' => $redirect,
+    ]);
+}
+
+// ---------------------------------------------------------------------------
+// sendotp
+// ---------------------------------------------------------------------------
+function action_sendotp(PDO $db, array $in, string $tabId): void
+{
+    $email = require_valid_email($in);
+    $ip    = client_ip();
+
+    $kLock = rl_key('otp:fail', $email);   // shared with useotp failures
+    $kMin  = rl_key('otp:send', $email);
+    $kHour = rl_key('otp:sendh', $email);
+    $kIp   = rl_key('otp:sendi', $ip);
+
+    $lock = rl_retry_after($db, $kLock, OTP_FAIL_MAX, OTP_FAIL_WINDOW);
+    if ($lock > 0) {
+        throttled_out($lock, 'failed attempts');
+    }
+
+    $wait = max(
+        rl_retry_after($db, $kMin, 1, OTP_RESEND_COOLDOWN),
+        rl_retry_after($db, $kHour, OTP_SEND_MAX_PER_15M, 900),
+        rl_retry_after($db, $kIp, OTP_SEND_MAX_PER_IP, 900)
+    );
+    if ($wait > 0) {
+        throttled_out($wait, 'requests');
+    }
+
+    // Count the request for every email, known or not, so responses look identical.
+    rl_hit($db, $kMin);
+    rl_hit($db, $kHour);
+    rl_hit($db, $kIp);
+
+    // Bind the pending email to THIS tab (not the whole session).
+    if (!isset($_SESSION['otp_pending']) || !is_array($_SESSION['otp_pending'])) {
+        $_SESSION['otp_pending'] = [];
+    }
+    $_SESSION['otp_pending'][$tabId] = ['email' => $email, 'at' => time()];
+
+    $user = find_active_user($db, $email);
+
+    json_out_early([
+        'status'       => 'success',
+        'message'      => GENERIC_OTP_MESSAGE,
+        'expires_in'   => OTP_TTL,
+        'resend_after' => OTP_RESEND_COOLDOWN,
+    ]);
+
+    if (!$user) {
+        return;
+    }
+
+    $otp     = (string) random_int(100000, 999999);
+    $created = date('Y-m-d H:i:s');
+    $expiry  = date('Y-m-d H:i:s', time() + OTP_TTL);
+
+    $db->beginTransaction();
+    $db->prepare('DELETE FROM onetimepasswords WHERE schooluser_id = ?')->execute([$user['schooluser_id']]);
+    $db->prepare(
+        'INSERT INTO onetimepasswords (schooluser_id, otp_code, otp_date_created, otp_date_expiry, otp_attempts)
+         VALUES (?, ?, ?, ?, 0)'
+    )->execute([$user['schooluser_id'], $otp, $created, $expiry]);
+    $db->commit();
+
+    $mins = (int) (OTP_TTL / 60);
+    $sent = send_mail(
+        $email,
+        'Your RIAS sign-in code',
+        '<h2>Your sign-in code</h2><p style="font-size:24px;letter-spacing:4px"><b>' . e($otp) . '</b></p>'
+        . "<p>This code expires in {$mins} minutes. If you did not request it, you can ignore this email.</p>",
+        "Your RIAS sign-in code is {$otp}. It expires in {$mins} minutes."
+    );
+    if (!$sent) {
+        error_log('[RIAS] OTP email failed for user ' . $user['user_id']);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// useotp
+// ---------------------------------------------------------------------------
+function action_useotp(PDO $db, array $in, string $tabId): void
+{
+    $pending = $_SESSION['otp_pending'][$tabId] ?? null;
+    if (!is_array($pending) || empty($pending['email']) || (time() - (int) $pending['at']) > 900) {
+        unset($_SESSION['otp_pending'][$tabId]);
+        json_out(['status' => 'error', 'code' => 'no_pending', 'message' => 'Your session expired. Please request a new code.'], 400);
+    }
+    $email = (string) $pending['email'];
+
+    $otp = $in['otp'] ?? '';
+    $otp = is_string($otp) || is_int($otp) ? trim((string) $otp) : '';
+
+    $kFail = rl_key('otp:fail', $email);
+    $lock  = rl_retry_after($db, $kFail, OTP_FAIL_MAX, OTP_FAIL_WINDOW);
+    if ($lock > 0) {
+        throttled_out($lock, 'failed attempts');
+    }
+
+    $invalid = function (string $message = 'Invalid or expired code.') use ($db, $kFail): void {
+        rl_hit($db, $kFail);
+        json_out(['status' => 'error', 'message' => $message], 401);
+    };
+
+    if (preg_match('/^\d{6}$/', $otp) !== 1) {
+        $invalid();
+    }
+
+    $st = $db->prepare(
+        'SELECT otp.otp_id, otp.otp_code, otp.otp_attempts, otp.otp_date_expiry,
+                u.user_id, u.user_role
+           FROM users u
+           JOIN schoolusers su ON su.user_id = u.user_id
+           JOIN onetimepasswords otp ON otp.schooluser_id = su.schooluser_id
+          WHERE u.user_email = ? AND u.user_is_archived = 0
+          ORDER BY otp.otp_date_created DESC
+          LIMIT 1'
+    );
+    $st->execute([$email]);
+    $row = $st->fetch();
+
+    if (!$row) {
+        $invalid();
+    }
+
+    if (strtotime((string) $row['otp_date_expiry']) <= time()) {
+        $db->prepare('DELETE FROM onetimepasswords WHERE otp_id = ?')->execute([$row['otp_id']]);
+        $invalid();
+    }
+
+    if ((int) $row['otp_attempts'] >= OTP_MAX_ATTEMPTS) {
+        $invalid('Too many wrong attempts for this code. Please request a new one.');
+    }
+
+    if (!hash_equals((string) $row['otp_code'], $otp)) {
+        $db->prepare('UPDATE onetimepasswords SET otp_attempts = otp_attempts + 1 WHERE otp_id = ?')
+           ->execute([$row['otp_id']]);
+        $invalid();
+    }
+
+    $redirect = role_redirect((string) $row['user_role']);
+    if ($redirect === null) {
+        error_log('[RIAS] unknown role "' . $row['user_role'] . '" for user ' . $row['user_id']);
+        json_out(['status' => 'error', 'message' => 'Your account role is not set up yet. Please contact support.'], 403);
+    }
+
+    $db->prepare('DELETE FROM onetimepasswords WHERE otp_id = ?')->execute([$row['otp_id']]);
+    rl_clear($db, $kFail);
+    establish_session($tabId, (int) $row['user_id']);
+
+    json_out([
+        'status'   => 'success',
+        'message'  => 'Code verified.',
+        'role'     => normalize_role((string) $row['user_role']),
+        'redirect' => $redirect,
+    ]);
+}
+
+// ---------------------------------------------------------------------------
+// resetp (forgot password)
+// ---------------------------------------------------------------------------
+function action_resetp(PDO $db, array $in): void
+{
+    $email = require_valid_email($in);
+
+    $kMail = rl_key('reset:e', $email);
+    $kIp   = rl_key('reset:i', client_ip());
+
+    $wait = max(
+        rl_retry_after($db, $kMail, 1, RESET_COOLDOWN),
+        rl_retry_after($db, $kIp, RESET_MAX_PER_IP, 3600)
+    );
+    if ($wait > 0) {
+        throttled_out($wait, 'requests');
+    }
+
+    rl_hit($db, $kMail);
+    rl_hit($db, $kIp);
+
+    $user = find_active_user($db, $email);
+
+    json_out_early([
+        'status'      => 'success',
+        'message'     => GENERIC_RESET_MESSAGE,
+        'retry_after' => RESET_COOLDOWN,
+    ]);
+
+    if (!$user) {
+        return;
+    }
+
+    $token = bin2hex(random_bytes(32));
+    $hash  = hash('sha256', $token);   // only the hash is stored; the plain token goes in the email
+
+    $db->beginTransaction();
+    $db->prepare('DELETE FROM passwordresets WHERE schooluser_id = ?')->execute([$user['schooluser_id']]);
+    $db->prepare(
+        'INSERT INTO passwordresets
+            (schooluser_id, passreset_token, passreset_date_created, passreset_date_expiry, passreset_is_used)
+         VALUES (?, ?, ?, ?, 0)'
+    )->execute([
+        $user['schooluser_id'],
+        $hash,
+        date('Y-m-d H:i:s'),
+        date('Y-m-d H:i:s', time() + RESET_TTL),
+    ]);
+    $db->commit();
+
+    $link = app_url('reset.php', ['token' => $token]);
+    $mins = (int) (RESET_TTL / 60);
+
+    $sent = send_mail(
+        $email,
+        'Reset your RIAS password',
+        '<h3>Password reset request</h3><p>Click the link below to choose a new password:</p>'
+        . '<p><a href="' . e($link) . '">Reset password</a></p>'
+        . "<p>This link expires in {$mins} minutes and can be used once. If you did not request it, you can ignore this email.</p>",
+        "Reset your RIAS password: {$link}\nThis link expires in {$mins} minutes and can be used once."
+    );
+    if (!$sent) {
+        error_log('[RIAS] reset email failed for user ' . $user['user_id']);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// whoami (is this tab already signed in?)
+// ---------------------------------------------------------------------------
+function action_whoami(PDO $db, string $tabId): void
+{
+    $user = getUserFromTab($db, $tabId);
+    $redirect = $user ? role_redirect((string) $user['user_role']) : null;
+
+    if ($user && $redirect !== null) {
+        json_out(['status' => 'success', 'authenticated' => true, 'redirect' => $redirect]);
+    }
+    json_out(['status' => 'success', 'authenticated' => false]);
+}
+
+// ---------------------------------------------------------------------------
+// logout
+// ---------------------------------------------------------------------------
+function action_logout(string $tabId): void
+{
+    unset($_SESSION['accounts'][$tabId], $_SESSION['otp_pending'][$tabId]);
+
+    if (($_SESSION['active_tab'] ?? null) === $tabId) {
+        unset($_SESSION['active_tab']);
+    }
+
+    // Last signed-in tab gone -> drop the whole session and cookie.
+    if (empty($_SESSION['accounts'])) {
+        destroy_session_completely();
+    }
+
+    json_out(['status' => 'success', 'message' => 'Signed out.']);
+}
+
+
+========================================
+FILE: auth.php
+========================================
+<?php
+/**
+ * Helpers for dashboard pages. Include this file (NOT handler.php) to check who is signed in:
+ *
+ *   require '../login/includes/bootstrap.php';
+ *   require '../login/includes/db.php';
+ *   require '../login/includes/auth.php';
+ *   $user = getUserFromTab($conn, $tabId);   // null when not signed in
+ */
+
+function currentUser($tabId)
+{
+    return $_SESSION['accounts'][$tabId] ?? null;
+}
+
+function getUserFromTab(PDO $conn, $tabId)
+{
+    if (!is_string($tabId) || !isset($_SESSION['accounts'][$tabId]['user_id'])) {
+        return null;
+    }
+
+    $stmt = $conn->prepare(
+        'SELECT user_id, user_email, user_role
+           FROM users
+          WHERE user_id = ? AND user_is_archived = 0
+          LIMIT 1'
+    );
+    $stmt->execute([$_SESSION['accounts'][$tabId]['user_id']]);
+    $row = $stmt->fetch();
+
+    return $row ?: null;
+}
+
+/** Backwards-compatible name used by the old handler. */
+function roleswitch($role)
+{
+    return role_redirect((string) $role) ?? '/login.php';
+}
+
+
+========================================
+FILE: bootstrap.php
+========================================
+<?php
+/**
+ * Shared bootstrap: config, helpers, secure session. Does NOT touch the database
+ * (so the login page still renders if the DB is down). Use db.php for that.
+ */
+date_default_timezone_set('Asia/Manila');
+
+require_once __DIR__ . '/config.php';
+
+error_reporting(E_ALL);
+ini_set('display_errors', APP_DEBUG ? '1' : '0');
+ini_set('log_errors', '1');
+
+require_once __DIR__ . '/helpers.php';
+
+start_secure_session();
+
+
+========================================
+FILE: config.php
+========================================
+<?php
+/**
+ * RIAS login module - central configuration.
+ * Everything environment-specific lives here. No other file should hardcode these values.
+ */
+
+// ---------------------------------------------------------------------------
+// Environment
+// ---------------------------------------------------------------------------
+const APP_DEBUG = false;                 // true = show PHP errors (development only)
+$configuredBaseUrl = getenv('RIAS_BASE_URL');
+define(
+    'BASE_URL',
+    rtrim($configuredBaseUrl !== false && $configuredBaseUrl !== '' ? $configuredBaseUrl : 'http://localhost', '/')
+); // Override RIAS_BASE_URL when deploying outside the local PHP server.
+const LOGIN_PATH = '/backend/login';     // URL path of this folder, NO trailing slash.
+
+define('DB_FILE',    __DIR__ . '/../../../utilities/database/database.php'); // must define $conn (PDO)
+define('MAILER_DIR', __DIR__ . '/../../../utilities/PHPMailer');
+
+// ---------------------------------------------------------------------------
+// Mail (defaults target Mailpit on localhost)
+// ---------------------------------------------------------------------------
+const MAIL_HOST      = '127.0.0.1';
+const MAIL_PORT      = 1025;
+const MAIL_USER      = '';               // leave empty for no SMTP auth
+const MAIL_PASS      = '';
+const MAIL_SECURE    = '';               // '' | 'tls' | 'ssl'
+const MAIL_FROM      = 'no-reply@local.test';
+const MAIL_FROM_NAME = 'RIAS';
+
+// ---------------------------------------------------------------------------
+// Accounts / roles
+// ---------------------------------------------------------------------------
+// Only these email domains may sign in. Use an empty array to allow any domain.
+const ALLOWED_EMAIL_DOMAINS = ['@student.apc.edu.ph', '@apc.edu.ph'];
+
+// users.user_role value  ->  page to open after sign-in (relative to this folder)
+const ROLE_REDIRECTS = [
+    'admin'     => '../admin/admin.php',
+    'officer'   => '../officer/officer.php',
+    'executive' => '../executive/executive.php',
+    'program'   => '../Programdi/_index.php',
+    'intern'    => '../intern/intern.php',
+];
+
+// Long role names that older data may contain -> canonical key above
+const ROLE_ALIASES = [
+    'executive director' => 'executive',
+    'program director'   => 'program',
+    'internship officer' => 'officer',
+    'student intern'     => 'intern',
+];
+
+const MAX_TAB_ACCOUNTS = 10;             // max simultaneously signed-in browser tabs per session
+
+// ---------------------------------------------------------------------------
+// Passwords
+// ---------------------------------------------------------------------------
+const PASSWORD_MIN_LENGTH = 12;
+const PASSWORD_MAX_BYTES  = 72;         // bcrypt ignores everything after 72 bytes
+
+// ---------------------------------------------------------------------------
+// One-time passwords (seconds unless noted)
+// ---------------------------------------------------------------------------
+const OTP_TTL              = 600;        // how long a code is valid
+const OTP_MAX_ATTEMPTS     = 3;          // wrong guesses allowed per code
+const OTP_RESEND_COOLDOWN  = 60;         // minimum gap between sends to one email
+const OTP_SEND_MAX_PER_15M = 5;          // sends per email per 15 min
+const OTP_SEND_MAX_PER_IP  = 10;         // sends per IP per 15 min
+const OTP_FAIL_MAX         = 3;          // wrong codes per email within OTP_FAIL_WINDOW ...
+const OTP_FAIL_WINDOW      = 300;        // ... before that email is locked for the rest of the window
+
+// ---------------------------------------------------------------------------
+// Password reset links
+// ---------------------------------------------------------------------------
+const RESET_TTL        = 900;            // link validity
+const RESET_COOLDOWN   = 300;            // minimum gap between reset emails to one address
+const RESET_MAX_PER_IP = 10;             // reset requests per IP per hour
+
+// ---------------------------------------------------------------------------
+// Password sign-in throttling
+// ---------------------------------------------------------------------------
+const LOGIN_WINDOW        = 900;         // 15 minutes
+const LOGIN_MAX_FAIL_MAIL = 5;           // failures per email in the window
+const LOGIN_MAX_FAIL_IP   = 20;          // failures per IP in the window
+
+
+========================================
+FILE: db.php
+========================================
+<?php
+/**
+ * Loads the project's PDO connection and makes sure it throws on errors.
+ * Include AFTER bootstrap.php, from the global scope of an entry script.
+ */
+require_once DB_FILE;   // defines $conn
+
+if (!isset($conn) || !($conn instanceof PDO)) {
+    error_log('[RIAS] database.php did not provide a PDO $conn');
+    http_response_code(500);
+    exit('Server configuration error.');
+}
+
+$conn->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$conn->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+
+
+========================================
+FILE: helpers.php
+========================================
+<?php
+/**
+ * Small, dependency-free helpers used by login.php, handler.php and reset.php.
+ * Targets PHP 7.4+.
+ */
+
+// ---------------------------------------------------------------------------
+// Output / escaping
+// ---------------------------------------------------------------------------
+
+function e($value): string
+{
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/** Send a JSON response and stop. */
+function json_out(array $payload, int $status = 200): void
+{
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+/**
+ * Send a JSON response, release the browser, and let the script keep running
+ * (used so slow work such as SMTP does not make "unknown email" answer faster
+ * than "known email", which would leak which accounts exist).
+ * After calling this, do not touch $_SESSION or send headers.
+ */
+function json_out_early(array $payload, int $status = 200): void
+{
+    $body = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+    ignore_user_abort(true);
+    session_write_close();
+
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    header('Content-Length: ' . strlen($body));
+    header('Connection: close');
+    echo $body;
+
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    } else {
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
+    }
+}
+
+function throttled_out(int $retryAfter, string $what = 'attempts'): void
+{
+    $mins = (int) ceil($retryAfter / 60);
+    $wait = $retryAfter < 60 ? $retryAfter . ' second(s)' : $mins . ' minute(s)';
+    json_out([
+        'status'      => 'error',
+        'code'        => 'throttled',
+        'message'     => "Too many {$what}. Try again in {$wait}.",
+        'retry_after' => $retryAfter,
+    ], 429);
+}
+
+function security_headers(): void
+{
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
+}
+
+// ---------------------------------------------------------------------------
+// Session / CSRF
+// ---------------------------------------------------------------------------
+
+function start_secure_session(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        return;
+    }
+
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['SERVER_PORT'] ?? null) == 443);
+
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path'     => '/',
+        'secure'   => $https,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+    ini_set('session.use_strict_mode', '1');
+    session_start();
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf']) || !is_string($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_valid(?string $sent): bool
+{
+    return is_string($sent)
+        && $sent !== ''
+        && !empty($_SESSION['csrf'])
+        && hash_equals($_SESSION['csrf'], $sent);
+}
+
+/** Each browser tab gets a random id from the client; it is only ever used as an array key. */
+function valid_tab_id($id): bool
+{
+    return is_string($id) && preg_match('/^[a-f0-9-]{16,64}$/i', $id) === 1;
+}
+
+/** Create the signed-in state for one tab. Keeps the accounts[tab][user_id] shape dashboards expect. */
+function establish_session(string $tabId, int $userId): void
+{
+    session_regenerate_id(true);
+
+    if (!isset($_SESSION['accounts']) || !is_array($_SESSION['accounts'])) {
+        $_SESSION['accounts'] = [];
+    }
+
+    unset($_SESSION['accounts'][$tabId]);
+    $_SESSION['accounts'][$tabId] = ['user_id' => $userId, 'login_at' => time()];
+
+    while (count($_SESSION['accounts']) > MAX_TAB_ACCOUNTS) {
+        reset($_SESSION['accounts']);
+        unset($_SESSION['accounts'][key($_SESSION['accounts'])]);
+    }
+
+    $_SESSION['active_tab'] = $tabId;
+    unset($_SESSION['otp_pending'][$tabId]);
+}
+
+function destroy_session_completely(): void
+{
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $p = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires'  => time() - 42000,
+            'path'     => $p['path'],
+            'domain'   => $p['domain'],
+            'secure'   => $p['secure'],
+            'httponly' => $p['httponly'],
+            'samesite' => $p['samesite'] ?? 'Lax',
+        ]);
+    }
+    session_destroy();
+}
+
+// ---------------------------------------------------------------------------
+// Input validation
+// ---------------------------------------------------------------------------
+
+/** Accepts JSON bodies and normal form posts. */
+function read_input(): array
+{
+    $data = $_POST;
+    $raw = file_get_contents('php://input');
+    if (is_string($raw) && $raw !== '') {
+        $json = json_decode($raw, true);
+        if (is_array($json)) {
+            $data = array_merge($data, $json);
+        }
+    }
+    return $data;
+}
+
+function normalize_email($value): ?string
+{
+    if (!is_string($value)) {
+        return null;
+    }
+    $email = strtolower(trim($value));
+    if ($email === '' || strlen($email) > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return null;
+    }
+    return $email;
+}
+
+function email_domain_allowed(string $email): bool
+{
+    if (ALLOWED_EMAIL_DOMAINS === []) {
+        return true;
+    }
+    foreach (ALLOWED_EMAIL_DOMAINS as $domain) {
+        $len = strlen($domain);
+        if ($len > 0 && substr($email, -$len) === strtolower($domain)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function allowed_domains_text(): string
+{
+    return implode(' or ', ALLOWED_EMAIL_DOMAINS);
+}
+
+/** @return string[] list of problems, empty when the password is acceptable */
+function password_problems(string $password, string $email = ''): array
+{
+    $problems = [];
+    if (mb_strlen($password) < PASSWORD_MIN_LENGTH) {
+        $problems[] = 'Password must be at least ' . PASSWORD_MIN_LENGTH . ' characters.';
+    }
+    if (strlen($password) > PASSWORD_MAX_BYTES) {
+        $problems[] = 'Password is too long (maximum ' . PASSWORD_MAX_BYTES . ' bytes).';
+    }
+    if ($email !== '' && strcasecmp($password, $email) === 0) {
+        $problems[] = 'Password must not be the same as your email.';
+    }
+    return $problems;
+}
+
+function normalize_role(string $role): string
+{
+    $role = strtolower(trim($role));
+    return ROLE_ALIASES[$role] ?? $role;
+}
+
+function role_redirect(string $role): ?string
+{
+    return ROLE_REDIRECTS[normalize_role($role)] ?? null;
+}
+
+function client_ip(): string
+{
+    // REMOTE_ADDR only. X-Forwarded-For is client-controlled; trust it only if you run behind a known proxy.
+    return substr((string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0'), 0, 45);
+}
+
+// ---------------------------------------------------------------------------
+// Rate limiting (table: ratelimits - see sql/migration.sql)
+// ---------------------------------------------------------------------------
+
+/** Seconds until another hit on $key is allowed, or 0 when under the limit. */
+function rl_retry_after(PDO $db, string $key, int $max, int $window): int
+{
+    $since = date('Y-m-d H:i:s', time() - $window);
+    $st = $db->prepare('SELECT COUNT(*) AS c, MIN(rl_created) AS oldest FROM ratelimits WHERE rl_key = ? AND rl_created > ?');
+    $st->execute([$key, $since]);
+    $row = $st->fetch();
+
+    if ((int) $row['c'] < $max) {
+        return 0;
+    }
+    return max(1, strtotime((string) $row['oldest']) + $window - time());
+}
+
+function rl_hit(PDO $db, string $key): void
+{
+    $st = $db->prepare('INSERT INTO ratelimits (rl_key, rl_created) VALUES (?, ?)');
+    $st->execute([$key, date('Y-m-d H:i:s')]);
+
+    if (random_int(1, 100) === 1) { // opportunistic cleanup
+        $db->prepare('DELETE FROM ratelimits WHERE rl_created < ?')
+           ->execute([date('Y-m-d H:i:s', time() - 86400)]);
+    }
+}
+
+function rl_clear(PDO $db, string $key): void
+{
+    $db->prepare('DELETE FROM ratelimits WHERE rl_key = ?')->execute([$key]);
+}
+
+function rl_key(string $bucket, string $id): string
+{
+    return $bucket . ':' . sha1($id);
+}
+
+// ---------------------------------------------------------------------------
+// Mail
+// ---------------------------------------------------------------------------
+
+function send_mail(string $to, string $subject, string $html, string $text): bool
+{
+    try {
+        require_once MAILER_DIR . '/Exception.php';
+        require_once MAILER_DIR . '/PHPMailer.php';
+        require_once MAILER_DIR . '/SMTP.php';
+
+        $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+        $mail->isSMTP();
+        $mail->Host     = MAIL_HOST;
+        $mail->Port     = MAIL_PORT;
+        $mail->CharSet  = 'UTF-8';
+        $mail->SMTPAuth = MAIL_USER !== '';
+        if ($mail->SMTPAuth) {
+            $mail->Username = MAIL_USER;
+            $mail->Password = MAIL_PASS;
+        }
+        if (MAIL_SECURE !== '') {
+            $mail->SMTPSecure = MAIL_SECURE;
+        } else {
+            $mail->SMTPAutoTLS = false;
+        }
+
+        $mail->setFrom(MAIL_FROM, MAIL_FROM_NAME);
+        $mail->addAddress($to);
+        $mail->isHTML(true);
+        $mail->Subject = $subject;
+        $mail->Body    = $html;
+        $mail->AltBody = $text;
+        $mail->send();
+        return true;
+    } catch (\Throwable $ex) {
+        error_log('[RIAS mail] ' . $ex->getMessage());
+        return false;
+    }
+}
+
+function app_url(string $file, array $query = []): string
+{
+    $url = rtrim(BASE_URL, '/') . rtrim(LOGIN_PATH, '/') . '/' . ltrim($file, '/');
+    return $query ? $url . '?' . http_build_query($query) : $url;
+}
+
+
+========================================
+FILE: legal.php
+========================================
+<?php
+/** Legal copy, written once and reused by the page sections and the pre-sign-in modal. */
+
+function legal_privacy_body(): string
+{
+    return <<<'HTML'
+<p>
+  This document outlines the policies and procedures governing the collection, processing, and management of personal information within Asia Pacific Collegeâ€™s (APC) Internship Assessment System (IAS), ensuring compliance with Republic Act 10173, or the Data Privacy Act (DPA) of 2012.
+</p>
+<p>
+  The collection, processing, and disclosure of personal information within the IAS will adhere to the principles of transparency, legitimate purpose, and proportionality, as defined in the Implementing Rules and Regulations (IRR) of the DPA of 2012:
+</p>
+<ul>
+  <li><strong>Transparency:</strong> The processing of personal data shall be known to the data subject, who must be informed about the nature, purpose, method, and extent of processing, as well as their rights as data subjects.</li>
+  <li><strong>Legitimate Purpose:</strong> The processing of information shall be compatible with a declared and specified purpose which must not be contrary to law, morals, or public policy.</li>
+  <li><strong>Proportionality:</strong> The processing of information shall be adequate, relevant, suitable, necessary, and not excessive in relation to a declared and specified purpose.</li>
+</ul>
+HTML;
+}
+
+function legal_terms_body(): string
+{
+    return <<<'HTML'
+<p>
+  By accessing the system, you agree that you have read, understood, and agreed to be bound by all of these Terms and Conditions. If you do not agree with all of these terms, you must discontinue use immediately.
+</p>
+<p><strong>USER ELIGIBILITY:</strong> RIAS is only accessible to:</p>
+<ul>
+  <li>Student Interns (SIs) for report submission and status tracking.</li>
+  <li>Industry Partners (IPs) for assessing student performance.</li>
+  <li>Internship Officers (IOs) for internship management.</li>
+  <li>Program Directors (PDs) &amp; Executive Directors (ExDs) for reviewing reports.</li>
+  <li>Administrative Staff responsible for system maintenance.</li>
+</ul>
+HTML;
+}
+

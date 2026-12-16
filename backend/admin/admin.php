@@ -3,7 +3,6 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Hidden until admin_scripts.js confirms an admin is signed in (fails closed if the script never runs) -->
     <style>html.auth-pending body { visibility: hidden; }</style>
     <title>RIAS Admin</title>
     <script src="https://unpkg.com/lucide@latest"></script>
@@ -16,8 +15,8 @@
     <header>
         <div class="logo-container">
             <a href="../login/login.php" class="logo-container">
-				<img src="../../assets/header_apclogo2.png" alt="Logo">
-			</a>
+                <img src="../../assets/header_apclogo2.png" alt="Logo">
+            </a>
         </div>
 
         <div class="header-actions">
@@ -93,7 +92,6 @@
         </section>
 
         <section id="masterlist">
-            <!-- ===== Front page: overview ===== -->
             <div class="ml-view active" id="ml-home">
                 <h1>Masterlist</h1>
 
@@ -150,7 +148,6 @@
                 </div>
             </div>
 
-            <!-- ===== Schools and programs page ===== -->
             <div class="ml-view" id="ml-schools">
                 <div class="page-head">
                     <button type="button" class="btn btn-outline" data-ml-view="home">&larr; Back to Masterlist</button>
@@ -166,12 +163,14 @@
                 <div id="schoolTableMount"></div>
             </div>
 
-            <!-- ===== User masterlist page ===== -->
             <div class="ml-view" id="ml-users">
                 <div class="page-head">
                     <button type="button" class="btn btn-outline" data-ml-view="home">&larr; Back to Masterlist</button>
                     <h1>User Masterlist</h1>
                     <div class="head-actions">
+                        <button type="button" class="btn btn-outline" onclick="openMyProfile()" title="View your own account">
+                            <i data-lucide="user-circle" style="width: 15px; height: 15px;"></i> My Profile
+                        </button>
                         <button type="button" class="btn btn-primary" data-act="add-user">+ Add user</button>
                         <button type="button" class="btn btn-outline" onclick="openBulkAddModal('users')">
                             <i data-lucide="table-2" style="width: 15px; height: 15px;"></i> Bulk Add
@@ -181,7 +180,6 @@
                 <div id="userTableMount"></div>
             </div>
 
-            <!-- ===== Bulk Add page ===== -->
             <div class="ml-view" id="ml-bulk-add">
                 <div class="page-head">
                     <button type="button" class="btn btn-outline" data-ml-view="home">&larr; Back to Masterlist</button>
@@ -224,7 +222,6 @@
                         </div>
                     </div>
 
-                    <!-- Spreadsheet Table View -->
                     <div id="bulkTableViewWrap" class="dt-wrap" style="max-height: 62vh;">
                         <table class="dt-table dt-standard bulk-grid-table" id="bulkTable">
                             <thead>
@@ -234,7 +231,6 @@
                         </table>
                     </div>
 
-                    <!-- Plaintext Monospaced Editor View -->
                     <div id="bulkTextViewWrap" style="display:none; padding: 16px 20px;">
                         <div class="small muted" style="margin-bottom: 8px;" id="bulkCsvHelpText">
                             Edit comma-separated values directly. Keep the first line as column headers for reference.
@@ -250,9 +246,8 @@
             </div>
         </section>
 
-        <!-- System / Data and Maintenance -->
         <section id="database">
-            <div class="page-head"><h1>System &amp; Data Maintenance</h1><button class="btn btn-outline" type="button" onclick="loadSystemOverview()">Refresh overview</button></div>
+            <div class="page-head"><h1>System &amp; Data Maintenance</h1><button class="btn btn-outline" id="refreshOverviewBtn" type="button" onclick="loadSystemOverview()">Refresh overview</button></div>
             <div class="system-card-grid">
                 <article class="panel system-card"><div class="panel-head"><h3>Database backup</h3><i data-lucide="download"></i></div><p>Generate and download a complete SQL backup of the current database, including table structures and records.</p><button class="btn btn-primary" id="downloadBackupBtn" type="button" onclick="downloadDatabaseBackup()">Download SQL backup</button><p class="system-muted" id="backupStatus">A backup is generated when requested; no backup history is stored.</p></article>
                 <article class="panel system-card"><div class="panel-head"><h3>Housekeeping</h3><i data-lucide="trash-2"></i></div><p>Preview expired password resets, expired one-time passwords, and rate-limit entries older than 30 days before removing them.</p><button class="btn btn-outline" type="button" onclick="previewSystemCleanup()">Preview cleanup</button><div id="cleanupPreview" class="system-result"></div></article>
@@ -262,7 +257,6 @@
             <div class="panel"><div class="panel-head"><h3>Database overview</h3><div class="system-muted" id="dbOverviewSummary">Loading…</div></div><div id="dbTableOverview">Loading table information…</div></div>
         </section>
 
-        <!-- Log Activity Section -->
         <section id="log-activity">
             <div class="page-head"><h1>Activity Logs</h1><button class="btn btn-outline" type="button" onclick="loadActivityLogs()">Refresh</button></div>
             <p class="system-muted">Audit records from the existing userlogs table, newest first.</p>
@@ -272,7 +266,6 @@
 
     </main>
 
-    <!-- Modals -->
     <div class="modal-backdrop" id="addSchoolModal" hidden>
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addSchoolTitle">
             <div class="modal-head">
@@ -283,7 +276,7 @@
                 <form id="schoolForm" class="stacked-form">
                     <label for="school_name_input">School name <span class="required">*</span></label>
                     <input type="text" id="school_name_input" name="school_name" placeholder="Enter school name" required>
-                    
+
                     <div id="optionalProgramsContainer" style="margin-top: 4px;">
                         <label>Programs under this school (optional)</label>
                         <div class="optional-program-row">
@@ -298,7 +291,7 @@
                     </div>
 
                     <input type="hidden" name="action" value="add_school">
-                    
+
                     <div class="modal-links">
                         <a href="#" onclick="openBulkAddModal('schools'); return false;" class="modal-bulk-link">Open Bulk Add for Schools &amp; Programs &rarr;</a>
                     </div>
@@ -322,7 +315,7 @@
                 <form id="programForm" class="stacked-form">
                     <label for="program_name_input">Program name <span class="required">*</span></label>
                     <input type="text" id="program_name_input" name="program_name" placeholder="Enter program name" required>
-                    
+
                     <label for="schoolDropdown">School <span class="required">*</span></label>
                     <select name="school_id" id="schoolDropdown" required>
                         <option value="">Loading schools...</option>
@@ -355,7 +348,7 @@
                 <button type="button" class="modal-close" data-close-modal aria-label="Close">&times;</button>
             </div>
             <div class="modal-body">
-                <form id="userForm" class="stacked-form" action="createuser.php" method="POST" onsubmit="handleFormSubmit(event)">
+                <form id="userForm" class="stacked-form" action="handlers/users.php" method="POST" onsubmit="handleFormSubmit(event)">
                     <label for="user_first_name">First Name <span class="required">*</span></label>
                     <input type="text" id="user_first_name" name="user_first_name" required>
 
@@ -399,7 +392,6 @@
         </div>
     </div>
 
-    <!-- Generic dialog (view details, edit, manage programs) -->
     <div class="modal-backdrop" id="dynModal" hidden>
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dynTitle">
             <div class="modal-head">
@@ -412,7 +404,6 @@
 
     <div id="toastHost" aria-live="polite"></div>
 
-    <!-- Footer -->
     <footer>
         <div class="footer-left">
             Copyright &copy; 2026 <a href="https://www.apc.edu.ph" target="_blank" class="footer-link-apc">Asia Pacific College</a>. All rights reserved.

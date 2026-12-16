@@ -1,17 +1,3 @@
-IN admin masterlist add user popup window
-EDIT window close
-it exits on mouse released outside the window (e.g. mouse press inside window then release outside)
-it should only exit the window when the cancel (if there is a cancel button) or x button is pressed
-ALSO do the same for all other popup windows everywhere else that grays out the background
-for example IN login page sign in window AND priv policy window
-
-IN admin masterlist user details view window
-REMOVE showing the user id
-BECAUSE its only needed for the database
-
-IN user edit info
-ADD edit text field for given id
-
 IN officer supervisor masterlist table
 EDIT company filter dropdown
 make it typable
@@ -20,14 +6,11 @@ ALSO do the same with partnership statuses IN companies and departments table
 
 IN student page
 ADD redirect to create password page IF user logins and no password yet
-ADD change password button somewhere in edit profile
-EDIT home page ui
-BECAUSE its ass
+ADD change password button somewhere in edit profile ALSO for admin and officer page
 
-IN admin page and student page
-clicking the logo at the topleft in the header redirects the page to the login page for a split second and then goes back to their designated homepages
-this doesn't happen IN the officer page
-ADD it to the officer page
+IN admin and officer page
+ADD somewhere they can see their own profile details, add a way to edit them
+currently only the intern can do this
 
 Hard tasks:
 
