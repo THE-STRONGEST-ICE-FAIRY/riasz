@@ -43,24 +43,35 @@ try {
         exit;
     }
 
-    $otp = rand(100000, 999999);
+    $otp = (string) random_int(100000, 999999);
     $expiry = date("Y-m-d H:i:s", strtotime("+5 minutes"));
 
-    // Save OTP
-    $insert = $conn->prepare("
-        INSERT INTO onetimepasswords
-        (schooluser_id, otp_code, otp_date_created, otp_date_expiry, otp_attempts)
-        VALUES (?, ?, NOW(), ?, 0)
-    ");
-    $insert->execute([$user['schooluser_id'], $otp, $expiry]);
+    $conn->beginTransaction();
+    try {
+        $conn->prepare('DELETE FROM onetimepasswords WHERE schooluser_id = ?')
+            ->execute([$user['schooluser_id']]);
+        $insert = $conn->prepare("
+            INSERT INTO onetimepasswords
+            (schooluser_id, otp_code, otp_date_created, otp_date_expiry, otp_attempts)
+            VALUES (?, ?, NOW(), ?, 0)
+        ");
+        $insert->execute([$user['schooluser_id'], $otp, $expiry]);
+        $conn->commit();
+    } catch (Throwable $error) {
+        if ($conn->inTransaction()) {
+            $conn->rollBack();
+        }
+        throw $error;
+    }
 
     // MAIL via Mailpit
     $mail = new PHPMailer(true);
 
     $mail->isSMTP();
     $mail->Host = '127.0.0.1';
-    $mail->Port = 1025;
+    $mail->Port = 1026;
     $mail->SMTPAuth = false;
+    $mail->SMTPAutoTLS = false;
 
     $mail->setFrom('no-reply@system.local', 'OTP System');
     $mail->addAddress($email);

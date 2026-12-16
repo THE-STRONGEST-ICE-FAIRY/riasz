@@ -1,224 +1,217 @@
-document.addEventListener('DOMContentLoaded', async () => {
-    const internsTbody = document.getElementById('programInternsTbody');
-    const partnersTbody = document.getElementById('programPartnersTbody');
-    const officersTbody = document.getElementById('programOfficersTbody');
-    if (!internsTbody || !partnersTbody || !officersTbody) return;
+(() => {
+    const getEl = (id) => document.getElementById(id);
+    let currentInterns = [];
+    let yearsInitialized = false;
 
-    function renderMessage(tbody, columnCount, message) {
-        const row = document.createElement('tr');
-        const cell = document.createElement('td');
-        cell.colSpan = columnCount;
-        cell.textContent = message;
-        row.appendChild(cell);
-        tbody.replaceChildren(row);
+    const menuToggle = getEl('menuToggle');
+    const sidebar = getEl('sidebar');
+    if (menuToggle && sidebar) {
+        menuToggle.addEventListener('click', () => sidebar.classList.toggle('expanded'));
     }
 
-    function addCell(row, value) {
-        const cell = document.createElement('td');
-        cell.textContent = value == null || value === '' ? '—' : String(value);
-        row.appendChild(cell);
-        return cell;
+    const yearEl = getEl('current-year');
+    if (yearEl) {
+        yearEl.textContent = String(new Date().getFullYear());
     }
 
-    function addViewButton(row) {
-        const cell = document.createElement('td');
-        const button = document.createElement('button');
-        button.className = 'view-info-btn';
-        button.textContent = 'View Info';
-        button.style.cssText = 'background:#e3f2fd;border:1px solid #bbdefb;padding:5px 10px;border-radius:4px;color:#1e88e5;cursor:pointer;font-weight:500;';
-        cell.appendChild(button);
-        row.appendChild(cell);
+    function populateYearOptions(availableYears, selectedYear) {
+        const select = getEl('reportingYearSelect');
+        if (!select || yearsInitialized) return;
+
+        select.replaceChildren();
+        if (availableYears.length > 0) {
+            availableYears.forEach((yr, index) => {
+                const opt = document.createElement('option');
+                opt.value = String(yr);
+                opt.textContent = index === 0 ? `AY ${yr} (latest)` : `AY ${yr}`;
+                if (String(yr) === String(selectedYear)) {
+                    opt.selected = true;
+                }
+                select.appendChild(opt);
+            });
+        }
+
+        const allOpt = document.createElement('option');
+        allOpt.value = 'all';
+        allOpt.textContent = 'All years';
+        if (selectedYear === 'all' || availableYears.length === 0) {
+            allOpt.selected = true;
+        }
+        select.appendChild(allOpt);
+        yearsInitialized = true;
     }
 
-    function setRowInfo(row, details) {
-        Object.entries(details).forEach(([key, value]) => {
-            row.dataset[key] = value == null ? '' : String(value);
+    function toneClass(tone) {
+        switch (tone) {
+            case 'success':
+                return 'ml-status-success';
+            case 'info':
+                return 'ml-status-info';
+            case 'danger':
+                return 'ml-status-danger';
+            default:
+                return 'ml-status-muted';
+        }
+    }
+
+    function openInternModal(intern) {
+        const backdrop = getEl('internModal');
+        const title = getEl('internModalTitle');
+        const body = getEl('internModalBody');
+        if (!backdrop || !title || !body) return;
+
+        title.textContent = intern.name || 'Student Details';
+        body.replaceChildren();
+
+        const fields = [
+            ['Student ID', intern.student_number || 'Not recorded'],
+            ['Email', intern.email || 'Not recorded'],
+            ['Program', intern.program_name || '—'],
+            ['Placement Status', intern.placement_status || '—'],
+            ['Assessment Status', intern.assessment_status || '—'],
+            ['Reporting Year', intern.reporting_year_label || 'Not recorded'],
+            ['Start Date', intern.date_started || 'Not recorded'],
+            ['End Date', intern.date_ended || 'Not recorded'],
+            ['Overall Grade', intern.total_grade !== null ? intern.total_grade.toFixed(2) : 'Not recorded'],
+        ];
+
+        fields.forEach(([label, val]) => {
+            const dt = document.createElement('dt');
+            dt.textContent = label;
+            const dd = document.createElement('dd');
+            dd.textContent = String(val);
+            body.append(dt, dd);
+        });
+
+        backdrop.hidden = false;
+    }
+
+    function closeInternModal() {
+        const backdrop = getEl('internModal');
+        if (backdrop) backdrop.hidden = true;
+    }
+
+    const closeBtn = getEl('closeInternModal');
+    const modalBackdrop = getEl('internModal');
+    if (closeBtn) closeBtn.addEventListener('click', closeInternModal);
+    if (modalBackdrop) {
+        modalBackdrop.addEventListener('click', (e) => {
+            if (e.target === modalBackdrop) closeInternModal();
         });
     }
 
-    function renderInterns(interns, hasPrograms) {
+    function renderRows(interns) {
+        const tbody = getEl('masterListTbody');
+        if (!tbody) return;
+        tbody.replaceChildren();
+
         if (!interns.length) {
-            renderMessage(
-                internsTbody,
-                6,
-                hasPrograms
-                    ? 'No interns are assigned to your program(s).'
-                    : 'No programs are assigned to this account.'
-            );
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 6;
+            td.textContent = 'No student interns match the current filters.';
+            td.style.color = '#6b7280';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
             return;
         }
 
-        internsTbody.replaceChildren();
-        interns.forEach(intern => {
-            const row = document.createElement('tr');
-            const name = `${intern.user_first_name || ''} ${intern.user_last_name || ''}`.trim();
-            const statusText = intern.intern_status || 'Unlisted';
+        interns.forEach((intern) => {
+            const tr = document.createElement('tr');
 
-            addCell(row, name);
-            addCell(row, intern.company_name);
-            addCell(row, intern.program_name);
-            addCell(row, intern.user_email);
-            const statusCell = addCell(row, statusText);
-            statusCell.style.fontWeight = 'bold';
-            const status = statusText.toLowerCase();
-            if (['active', 'deployed'].includes(status)) {
-                statusCell.style.color = '#27bda1';
-            } else if (status === 'waiting') {
-                statusCell.style.color = '#2e96ff';
-            } else if (status === 'undeployed') {
-                statusCell.style.color = '#ff8a8a';
-            }
+            const nameTd = document.createElement('td');
+            nameTd.textContent = intern.name;
 
-            setRowInfo(row, {
-                name,
-                company: intern.company_name,
-                department: intern.program_name,
-                role: 'Student Intern',
-                status: statusText,
-                supervisor: intern.supervisor_name
-            });
-            addViewButton(row);
-            internsTbody.appendChild(row);
+            const progTd = document.createElement('td');
+            progTd.textContent = intern.program_name;
+
+            const placementTd = document.createElement('td');
+            placementTd.textContent = intern.placement_status;
+            placementTd.className = toneClass(intern.placement_tone);
+
+            const assessmentTd = document.createElement('td');
+            assessmentTd.textContent = intern.assessment_status;
+            assessmentTd.className = toneClass(intern.assessment_tone);
+
+            const yearTd = document.createElement('td');
+            yearTd.textContent = intern.reporting_year_label;
+
+            const infoTd = document.createElement('td');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ml-info-btn';
+            btn.textContent = 'View Info';
+            btn.addEventListener('click', () => openInternModal(intern));
+            infoTd.appendChild(btn);
+
+            tr.append(nameTd, progTd, placementTd, assessmentTd, yearTd, infoTd);
+            tbody.appendChild(tr);
         });
     }
-
-    function renderIndustryPartners(partners) {
-        if (!partners.length) {
-            renderMessage(partnersTbody, 5, 'No industry partners are assigned to your interns yet.');
-            return;
-        }
-
-        partnersTbody.replaceChildren();
-        partners.forEach(partner => {
-            const name = `${partner.user_first_name || ''} ${partner.user_last_name || ''}`.trim();
-            const row = document.createElement('tr');
-            row.className = 'partner-row';
-            row.title = 'Click to view company details';
-            row.style.cursor = 'pointer';
-
-            addCell(row, name);
-            addCell(row, partner.company_name);
-            addCell(row, partner.department_name);
-            addCell(row, partner.user_email);
-            setRowInfo(row, {
-                name,
-                company: partner.company_name,
-                department: partner.department_name,
-                role: partner.supervisor_jobrole || 'Industry Partner',
-                status: partner.partnership_status || 'Not specified',
-                supervisor: ''
-            });
-            addViewButton(row);
-
-            const detailsRow = document.createElement('tr');
-            detailsRow.className = 'partner-details';
-            detailsRow.style.display = 'none';
-            const detailsCell = document.createElement('td');
-            detailsCell.colSpan = 5;
-            detailsCell.style.cssText = 'background-color:#f9fafc;padding:20px;border-bottom:2px solid #eaeaea;';
-
-            const details = document.createElement('div');
-            details.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;line-height:1.6;font-size:13px;color:#555;';
-            [
-                ['Company', partner.company_name],
-                ['Company address', partner.company_address],
-                ['Company email', partner.company_email],
-                ['Website', partner.company_website],
-                ['Partnership status', partner.partnership_status],
-                ['Supervisor role', partner.supervisor_jobrole]
-            ].forEach(([label, value]) => {
-                const item = document.createElement('div');
-                const strong = document.createElement('strong');
-                strong.textContent = `${label}: `;
-                item.append(strong, document.createTextNode(value || 'Not provided'));
-                details.appendChild(item);
-            });
-
-            detailsCell.appendChild(details);
-            detailsRow.appendChild(detailsCell);
-            partnersTbody.append(row, detailsRow);
-        });
-    }
-
-    function renderOfficers(officers) {
-        if (!officers.length) {
-            renderMessage(officersTbody, 4, 'No internship officers are assigned to your program(s).');
-            return;
-        }
-
-        officersTbody.replaceChildren();
-        officers.forEach(officer => {
-            const row = document.createElement('tr');
-            const name = `${officer.user_first_name || ''} ${officer.user_last_name || ''}`.trim();
-            addCell(row, name);
-            addCell(row, officer.intern_count);
-            addCell(row, officer.user_email);
-            setRowInfo(row, {
-                name,
-                department: officer.school_name,
-                role: 'Internship Officer',
-                status: 'Active'
-            });
-            addViewButton(row);
-            officersTbody.appendChild(row);
-        });
-    }
-
-    partnersTbody.addEventListener('click', event => {
-        const row = event.target.closest('tr.partner-row');
-        if (!row || event.target.closest('.view-info-btn')) return;
-
-        const detailsRow = row.nextElementSibling;
-        if (!detailsRow || !detailsRow.classList.contains('partner-details')) return;
-        const isOpen = detailsRow.style.display !== 'none';
-        detailsRow.style.display = isOpen ? 'none' : 'table-row';
-        row.style.backgroundColor = isOpen ? '' : '#f4f6f9';
-    });
-
-    let isLoading = false;
-    let hasFinishedInitialLoad = false;
 
     async function loadMasterList() {
-        if (isLoading) return;
-        isLoading = true;
+        const errorEl = getEl('masterListError');
+        const url = new URL('master_list_api.php', window.location.href);
+
+        const searchVal = (getEl('searchInput')?.value || '').trim();
+        const placementVal = getEl('placementStatusFilter')?.value || 'all';
+        const assessmentVal = getEl('assessmentStatusFilter')?.value || 'all';
+        const yearVal = getEl('reportingYearSelect')?.value || 'latest';
+
+        if (searchVal) url.searchParams.set('search', searchVal);
+        if (placementVal !== 'all') url.searchParams.set('placement_status', placementVal);
+        if (assessmentVal !== 'all') url.searchParams.set('assessment_status', assessmentVal);
+        url.searchParams.set('year', yearVal);
+
         try {
-            const response = await fetch('master_list_api.php', { cache: 'no-store' });
-            if (response.status === 403) {
-                window.location.replace('../login/login.php');
-                return;
+            const res = await fetch(url.toString(), { cache: 'no-store' });
+            const payload = await res.json();
+            if (!res.ok || payload.status !== 'success') {
+                throw new Error(payload.message || 'Master list could not be loaded.');
             }
 
-            const result = await response.json();
-            if (!response.ok || result.status !== 'success') {
-                throw new Error(result.message || 'Could not load the master list.');
-            }
-            if (!Array.isArray(result.programs)
-                || !Array.isArray(result.interns)
-                || !Array.isArray(result.industry_partners)
-                || !Array.isArray(result.officers)) {
-                throw new Error('The master list response was incomplete.');
+            const data = payload.data;
+            populateYearOptions(data.available_years || [], data.selected_year);
+
+            const subtitle = getEl('pdProgramSubtitle');
+            if (subtitle && data.program) {
+                const schoolPart = data.program.school_name ? `${data.program.school_name} — ` : '';
+                subtitle.textContent = `${schoolPart}${data.program.program_name}`;
             }
 
-            renderInterns(result.interns, result.programs.length > 0);
-            renderIndustryPartners(result.industry_partners);
-            renderOfficers(result.officers);
+            currentInterns = data.interns || [];
+            renderRows(currentInterns);
 
-            const searchInput = document.querySelector('.search-input');
-            if (searchInput) searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-        } catch (error) {
-            console.error('Could not load program master list:', error);
-            const message = error.message || 'Could not load the master list.';
-            renderMessage(internsTbody, 6, message);
-            renderMessage(partnersTbody, 5, message);
-            renderMessage(officersTbody, 4, message);
-        } finally {
-            isLoading = false;
-            hasFinishedInitialLoad = true;
+            const countEl = getEl('masterListCount');
+            if (countEl) {
+                countEl.textContent = `Showing ${data.filtered_count} of ${data.total_count} interns`;
+            }
+            if (errorEl) errorEl.hidden = true;
+        } catch (err) {
+            if (errorEl) {
+                errorEl.textContent = err.message || 'Could not load master list.';
+                errorEl.hidden = false;
+            }
         }
     }
 
-    loadMasterList();
-    window.addEventListener('focus', () => {
-        if (hasFinishedInitialLoad) loadMasterList();
+    let searchTimer = null;
+    getEl('searchInput')?.addEventListener('input', () => {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(loadMasterList, 180);
     });
-});
+    getEl('placementStatusFilter')?.addEventListener('change', loadMasterList);
+    getEl('assessmentStatusFilter')?.addEventListener('change', loadMasterList);
+    getEl('reportingYearSelect')?.addEventListener('change', loadMasterList);
+    getEl('clearFiltersBtn')?.addEventListener('click', () => {
+        const searchInput = getEl('searchInput');
+        const placementSelect = getEl('placementStatusFilter');
+        const assessmentSelect = getEl('assessmentStatusFilter');
+        if (searchInput) searchInput.value = '';
+        if (placementSelect) placementSelect.value = 'all';
+        if (assessmentSelect) assessmentSelect.value = 'all';
+        loadMasterList();
+    });
+
+    loadMasterList();
+})();

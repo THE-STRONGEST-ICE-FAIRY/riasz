@@ -559,6 +559,17 @@ require '../../utilities/database/database.php';
 			color: #9ca3af;
 			padding: 10px 0;
 		}
+
+        .notif-anchor { position: relative; display: flex; align-items: center; }
+        .notification-btn { position: relative; }
+        .notif-badge { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+        .notification-dropdown { display: none; position: absolute; top: 44px; right: -60px; width: 320px; max-height: 360px; overflow-y: auto; flex-direction: column; background: #fff; color: #333; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1); z-index: 100; }
+        .notification-dropdown.active { display: flex; }
+        .notif-header { padding: 12px 15px; font-weight: 700; font-size: 14px; border-bottom: 1px solid #eee; color: #1e3b99; }
+        .notif-item { padding: 15px; border-bottom: 1px solid #eee; font-size: 13px; color: #555; cursor: pointer; }
+        .notif-item:hover { background: #f9f9f9; }
+        .notif-item:last-child { border-bottom: none; }
+        .notif-detail-panel { position: absolute; top: 44px; right: 270px; width: 280px; padding: 16px; background: #fff; color: #333; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,.1); z-index: 100; }
     </style>
 </head>
 <body>
@@ -572,9 +583,20 @@ require '../../utilities/database/database.php';
         <div class="header-actions">
             <span class="admin-label">ADMIN</span>
             <div class="header-divider"></div>
-            <button class="notification-btn">
-                <i data-lucide="bell" style="width: 20px; height: 20px;"></i>
-            </button>
+            <div class="notif-anchor">
+                <button class="notification-btn" id="bellIcon" type="button" aria-label="Notifications">
+                    <i data-lucide="bell" style="width: 20px; height: 20px;"></i>
+                    <span id="notifBadge" class="notif-badge" style="display: none;">0</span>
+                </button>
+                <div class="notification-dropdown" id="notifDropdown">
+                    <div class="notif-header">Recent Notifications</div>
+                    <div id="noNotifMsg" style="padding: 15px; font-size: 13px; color: #999; text-align: center;">No new notifications</div>
+                </div>
+                <div class="notif-detail-panel" id="notifDetailPanel" style="display: none;">
+                    <h4 style="margin-bottom: 15px; color: #1e3b99; font-size: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px;">Notification Details</h4>
+                    <div id="detailBody" style="font-size: 13px; color: #555; line-height: 1.6;"></div>
+                </div>
+            </div>
             <div class="profile-container" id="profileMenu">
                 <div class="profile-circle" id="profileTrigger"></div>
                 <div class="profile-panel" id="profilePanel">
@@ -1413,10 +1435,11 @@ require '../../utilities/database/database.php';
         });
 
         function handleLogout() {
-            window.location.replace('../login_be/login.php');
+            window.location.replace('../login/logout.php');
         }
 
         window.addEventListener('resize', () => updateLayout(isCollapsed));
     </script>
+    <script src="../rias-header.js"></script>
 </body>
 </html>

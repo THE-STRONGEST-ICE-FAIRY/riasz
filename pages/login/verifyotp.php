@@ -20,7 +20,7 @@ try {
         JOIN users u ON u.user_id = s.user_id
         WHERE u.user_email = ?
           AND COALESCE(u.user_is_archived, 0) = 0
-        ORDER BY o.otp_date_created DESC
+        ORDER BY o.otp_date_created DESC, o.otp_id DESC
         LIMIT 1
     ");
 

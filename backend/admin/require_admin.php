@@ -44,6 +44,32 @@ function admin_tab_id(): string
     return valid_tab_id($id) ? $id : '';
 }
 
+/**
+ * Sign-in through pages/login keeps the user in $_SESSION['user_id'] instead of a per-tab account.
+ * That session is only honoured for requests made by the admin app itself: it sends the custom
+ * "X-Requested-With: rias-admin" header, which a cross-site page cannot add without a CORS preflight
+ * this server never grants. The role is always re-read from the database, never taken from the session.
+ */
+function admin_user_from_legacy_session(PDO $conn): ?array
+{
+    if (($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') !== 'rias-admin') {
+        return null;
+    }
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+    if ($userId <= 0) {
+        return null;
+    }
+    $stmt = $conn->prepare(
+        'SELECT user_id, user_email, user_role
+           FROM users
+          WHERE user_id = ? AND user_is_archived = 0
+          LIMIT 1'
+    );
+    $stmt->execute([$userId]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
 /** @return array the admin's users row (user_id, user_email, user_role) */
 function require_admin(PDO $conn): array
 {
@@ -51,6 +77,11 @@ function require_admin(PDO $conn): array
 
     // getUserFromTab() returns null for "no such tab" AND for archived accounts.
     $user = $tabId !== '' ? getUserFromTab($conn, $tabId) : null;
+
+    // Not signed in per-tab: accept the pages/login session (admin app requests only).
+    if (!$user) {
+        $user = admin_user_from_legacy_session($conn);
+    }
 
     // We only read the session. Release its lock so parallel admin requests don't queue up.
     session_write_close();
