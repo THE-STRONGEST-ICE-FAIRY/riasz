@@ -1,0 +1,296 @@
+﻿[accomplishmentlogs]
+  acclog_id: int [PK,AI]
+  accomplishment_id: int? -> accomplishmentreports.accreport_id
+  acclog_text: text?
+[accomplishmentreports]
+  accreport_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  accrep_month: varchar(20)?
+  accrep_position: varchar(100)?
+  accrep_filename: varchar(255)?
+  accrep_file_path: varchar(255)?
+  accrep_date_uploaded: datetime?
+[assessmentcontents]
+  assessment_content_id: int [PK,AI]
+  assessment_id: int? -> assessments.assessment_id
+  ass_content_question: text?
+[assessmentfeedback]
+  afeedback_content_id: int [PK,AI]
+  afeedback_question: text?
+[assessmentgrades]
+  assessment_grade_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  assessment_content_id: int? -> assessmentcontents.assessment_content_id
+  assessment_grade: decimal(5,2)?
+[assessments]
+  assessment_id: int [PK,AI]
+  io_id: int? -> internshipofficers.io_id
+  ass_version_number: int?
+  ass_version_comments: text?
+  ass_date_created: datetime?
+  ass_is_archived: tinyint(1)? [=0]
+[attendancelogs]
+  attlog_id: int [PK,AI]
+  attrep_id: int? -> attendancereports.attrep_id
+  attlog_date: date?
+  attlog_time_in: time?
+  attlog_time_out: time?
+[attendancereports]
+  attrep_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  attrep_month: varchar(20)?
+  attrep_position: varchar(100)?
+  attrep_filename: varchar(255)?
+  attrep_file_path: varchar(255)?
+  attrep_date_uploaded: datetime?
+[companies]
+  company_id: int [PK,AI]
+  company_date_added: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  company_name: varchar(255)?
+  company_email: varchar(255)?
+  company_website: varchar(255)?
+  company_address: text?
+  intern_allowance: decimal(15,2)?
+  partnership_status: varchar(50)?
+  max_internslots: int?
+  revenue_growth: decimal(15,2)?
+  profit_margins: decimal(15,2)?
+  roi: decimal(15,2)?
+  roa: decimal(15,2)?
+[courseoutcomes]
+  co_id: int [PK,AI]
+  io_id: int? -> internshipofficers.io_id
+  co_version_number: int?
+  co_version_comments: text?
+  co_date_created: datetime?
+  co_is_archived: tinyint(1)? [=0]
+[courseoutcomesassessments]
+  coassessment_id: int [PK,AI]
+  co_content_id: int? -> courseoutcomescontents.co_content_id
+  assessment_content_id: int? -> assessmentcontents.assessment_content_id
+[courseoutcomescontents]
+  co_content_id: int [PK,AI]
+  co_id: int? -> courseoutcomes.co_id
+  co_content_text: text?
+[courseoutcomesstudentoutcomes]
+  coso_id: int [PK,AI]
+  so_content_id: int? -> studentoutcomescontents.so_content_id
+  co_content_id: int? -> courseoutcomescontents.co_content_id
+[departments]
+  department_id: int [PK,AI]
+  department_name: varchar(100)?
+  company_id: int? -> companies.company_id
+[eventrecipients]
+  event_recipient_id: int [PK,AI]
+  event_id: int? -> events.event_id
+  user_id: int? -> users.user_id (DEL:CASCADE)
+[events]
+  event_id: int [PK,AI]
+  io_id: int? -> internshipofficers.io_id
+  event_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  event_date: date?
+  event_year: int?
+  event_intern_year: int?
+  event_title: varchar(255)?
+  event_description: text?
+[executivedirectors]
+  exd_id: int [PK,AI]
+  schooluser_id: int? -> schoolusers.schooluser_id (DEL:CASCADE,UPD:RESTRICT)
+  school_id: int? -> schools.school_id
+[feedback]
+  feedback_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  afeedback_content_id: int? -> assessmentfeedback.afeedback_content_id
+  feedback_answer: text?
+  feedback_yesno: tinyint(1)?
+[finalnarratives]
+  finalnarrative_id: int [PK,AI]
+  finalreport_id: int? -> finalreports.finalreport_id
+  fp_id: int? -> finalpapercontents.fp_id
+  finalnarrative_answer: text?
+[finalpapercontents]
+  fp_id: int [PK,AI]
+  fp_content_question: text?
+[finalpapers]
+  fp_id: int [PK,AI]
+  io_id: int? -> internshipofficers.io_id
+  fp_version_number: int?
+  fp_version_comments: text?
+  fp_date_created: datetime?
+  fp_filename: varchar(255)?
+  fp_file_path: varchar(255)?
+  is_archived: tinyint(1)? [=0]
+[finalreports]
+  finalreport_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  finalreport_specialization: varchar(255)?
+  finalreport_filename: varchar(255)?
+  finalreport_file_path: varchar(255)?
+  finalreport_date_uploaded: datetime?
+[interns]
+  intern_id: int [PK,AI]
+  schooluser_id: int? -> schoolusers.schooluser_id (DEL:CASCADE,UPD:RESTRICT)
+  program_id: int? -> programs.program_id
+  intern_birthdate: date?
+  intern_gender: varchar(50)?
+  intern_city: varchar(100)?
+  intern_province_or_state: varchar(100)?
+  intern_postal_code: varchar(20)?
+  intern_country: varchar(100)?
+[internshipgrades]
+  internshipgrade_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  supervisor_grade: decimal(5,2)?
+  supervisor_date_graded: datetime?
+  io_grade: decimal(5,2)?
+  io_date_graded: datetime?
+  total_grade: decimal(5,2)?
+[internshipofficers]
+  io_id: int [PK,AI]
+[internships]
+  internship_id: int [PK,AI]
+  intern_id: int? -> interns.intern_id
+  supervisor_id: int? -> supervisors.supervisor_id
+  io_id: int? -> internshipofficers.io_id
+  internship_year: int?
+  internship_date_started: date?
+  internship_date_ended: date?
+  internship_job_role: varchar(255)?
+[mapping]
+  mapping_id: int [PK,AI]
+  coassessment_id: int? -> courseoutcomesassessments.coassessment_id
+  coso_id: int? -> courseoutcomesstudentoutcomes.coso_id
+  map_version_number: int?
+  map_version_comments: text?
+  map_date_created: datetime?
+  map_is_archived: tinyint(1)? [=0]
+[mappingvalidations]
+  mappingvalidations_id: int [PK,AI]
+  so_id: int? -> studentoutcomes.so_id
+  pd_id: int? -> programdirectors.pd_id (DEL:CASCADE)
+  pd_is_validated: tinyint(1)?
+  pd_validated_date: datetime?
+  exd_id: int? -> executivedirectors.exd_id (DEL:CASCADE)
+  exd_is_validated: tinyint(1)?
+  exd_validated_date: datetime?
+[notificationrecipients]
+  notifrecip_id: int [PK,AI]
+  notification_id: int? -> notifications.notification_id (DEL:CASCADE)
+  user_id: int? -> users.user_id (DEL:CASCADE)
+  notifrecip_is_read: tinyint(1)? [=0]
+  notifrecip_is_resolved: tinyint(1)? [=0]
+[notifications]
+  notification_id: int [PK,AI]
+  user_id: int? -> users.user_id (DEL:CASCADE)
+  notif_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  notif_type: varchar(50)?
+  notif_message: text?
+[onetimepasswords]
+  otp_id: int [PK,AI]
+  schooluser_id: int? -> schoolusers.schooluser_id
+  otp_code: varchar(20)?
+  otp_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  otp_date_expiry: datetime?
+  otp_attempts: int? [=0]
+[passwordresets]
+  passreset_id: int [PK,AI]
+  schooluser_id: int? -> schoolusers.schooluser_id (DEL:CASCADE,UPD:RESTRICT)
+  passreset_token: varchar(255)?
+  passreset_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  passreset_date_expiry: datetime?
+  passreset_is_used: tinyint(1)? [=0]
+[programdirectors]
+  pd_id: int [PK,AI]
+  schooluser_id: int? -> schoolusers.schooluser_id (DEL:CASCADE,UPD:RESTRICT)
+  program_id: int? -> programs.program_id
+[programs]
+  program_id: int [PK,AI]
+  program_name: varchar(100)?
+  school_id: int? -> schools.school_id
+[ratelimits]
+  rl_id: bigint unsigned [PK,AI]
+  rl_key: varchar(100) [IDX]
+  rl_created: datetime
+[reportformats]
+  reportformat_id: int [PK,AI]
+  user_id: int? -> users.user_id (DEL:CASCADE)
+  reportf_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  report_title: varchar(255)?
+  report_description: text?
+  report_template: varchar(255)?
+  report_is_archived: tinyint(1)? [=0]
+[reportparameters]
+  reportparam_id: int [PK,AI]
+  reportformat_id: int? -> reportformats.reportformat_id (DEL:CASCADE)
+  report_parameter: varchar(255)?
+[reports]
+  report_id: int [PK,AI]
+  report_title: varchar(255)?
+  report_year: int?
+  report_intern_year: int?
+  report_filename: varchar(255)?
+  report_file_path: varchar(255)?
+  report_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  report_remarks_text: text?
+  io_id: int? -> internshipofficers.io_id
+  report_is_archived: tinyint(1)? [=0]
+[schools]
+  school_id: int [PK,AI]
+  school_name: varchar(255)? [UQ]
+[schoolusers]
+  schooluser_id: int [PK,AI]
+  user_id: int? -> users.user_id (DEL:CASCADE,UPD:RESTRICT)
+  schooluser_given_id: varchar(100)? [UQ]
+  schooluser_password: varchar(255)?
+  profile_photo: varchar(255)?
+[sendassessments]
+  sendassessment_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  sendass_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  sendass_date: date?
+  sendass_token: varchar(255)?
+[statuses]
+  status_id: int [PK,AI]
+  internship_id: int? -> internships.internship_id
+  status_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  status_text: varchar(255)?
+  status_remarks: text?
+[stringliterals]
+  string_literal_id: int [PK,AI]
+  string_name: varchar(255)?
+  string_content: text?
+  string_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  schooluser_id: int? -> schoolusers.schooluser_id (DEL:CASCADE)
+[studentoutcomes]
+  so_id: int [PK,AI]
+  program_id: int? -> programs.program_id
+  so_version_number: int?
+  so_version_comments: text?
+  so_date_created: datetime?
+  so_is_archived: tinyint(1)? [=0]
+[studentoutcomescontents]
+  so_content_id: int [PK,AI]
+  so_id: int? -> studentoutcomes.so_id
+  so_content_text: text?
+[supervisors]
+  supervisor_id: int [PK,AI]
+  user_id: int? -> users.user_id (DEL:CASCADE,UPD:RESTRICT)
+  supervisor_jobrole: varchar(100)?
+  department_id: int? -> departments.department_id
+  contact_no: varchar(20)?
+[userlogs]
+  userlog_id: int [PK,AI]
+  user_id: int? -> users.user_id (DEL:SET NULL)
+  userlog_type: varchar(255)?
+  userlog_timestamp: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  userlog_ip_address: varchar(45)?
+  userlog_device_info: text?
+[users]
+  user_id: int [PK,AI]
+  user_first_name: varchar(100)?
+  user_last_name: varchar(100)?
+  user_email: varchar(255)? [UQ]
+  user_date_created: timestamp? [DEFAULT_GENERATED,=CURRENT_TIMESTAMP]
+  user_date_updated: timestamp? [DEFAULT_GENERATED on update CURRENT_TIMESTAMP,=CURRENT_TIMESTAMP]
+  user_role: varchar(50)?
+  user_is_archived: tinyint(1)? [=0]

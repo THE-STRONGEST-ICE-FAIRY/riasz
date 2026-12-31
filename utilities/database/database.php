@@ -1,6 +1,6 @@
 <?php
 $host = "localhost";
-$dbname = "riasdata";
+$dbname = "riasz";
 $username = "root";
 $password = "";
 

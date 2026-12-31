@@ -1,0 +1,249 @@
+"table","col","type","null","key","default","extra","fk_ref","on_delete","on_update"
+"accomplishmentlogs","acclog_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"accomplishmentlogs","accomplishment_id","int","YES","MUL",NULL,,"accomplishmentreports.accreport_id","NO ACTION","NO ACTION"
+"accomplishmentlogs","acclog_text","text","YES",,NULL,,NULL,NULL,NULL
+"accomplishmentreports","accreport_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"accomplishmentreports","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"accomplishmentreports","accrep_month","varchar(20)","YES",,NULL,,NULL,NULL,NULL
+"accomplishmentreports","accrep_position","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"accomplishmentreports","accrep_filename","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"accomplishmentreports","accrep_file_path","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"accomplishmentreports","accrep_date_uploaded","datetime","YES",,NULL,,NULL,NULL,NULL
+"assessmentcontents","assessment_content_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"assessmentcontents","assessment_id","int","YES","MUL",NULL,,"assessments.assessment_id","NO ACTION","NO ACTION"
+"assessmentcontents","ass_content_question","text","YES",,NULL,,NULL,NULL,NULL
+"assessmentfeedback","afeedback_content_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"assessmentfeedback","afeedback_question","text","YES",,NULL,,NULL,NULL,NULL
+"assessmentgrades","assessment_grade_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"assessmentgrades","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"assessmentgrades","assessment_content_id","int","YES","MUL",NULL,,"assessmentcontents.assessment_content_id","NO ACTION","NO ACTION"
+"assessmentgrades","assessment_grade","decimal(5,2)","YES",,NULL,,NULL,NULL,NULL
+"assessments","assessment_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"assessments","io_id","int","YES","MUL",NULL,,"internshipofficers.io_id","NO ACTION","NO ACTION"
+"assessments","ass_version_number","int","YES",,NULL,,NULL,NULL,NULL
+"assessments","ass_version_comments","text","YES",,NULL,,NULL,NULL,NULL
+"assessments","ass_date_created","datetime","YES",,NULL,,NULL,NULL,NULL
+"assessments","ass_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"attendancelogs","attlog_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"attendancelogs","attrep_id","int","YES","MUL",NULL,,"attendancereports.attrep_id","NO ACTION","NO ACTION"
+"attendancelogs","attlog_date","date","YES",,NULL,,NULL,NULL,NULL
+"attendancelogs","attlog_time_in","time","YES",,NULL,,NULL,NULL,NULL
+"attendancelogs","attlog_time_out","time","YES",,NULL,,NULL,NULL,NULL
+"attendancereports","attrep_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"attendancereports","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"attendancereports","attrep_month","varchar(20)","YES",,NULL,,NULL,NULL,NULL
+"attendancereports","attrep_position","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"attendancereports","attrep_filename","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"attendancereports","attrep_file_path","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"attendancereports","attrep_date_uploaded","datetime","YES",,NULL,,NULL,NULL,NULL
+"companies","company_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"companies","company_date_added","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"companies","company_name","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"companies","company_email","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"companies","company_website","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"companies","company_address","text","YES",,NULL,,NULL,NULL,NULL
+"companies","intern_allowance","decimal(15,2)","YES",,NULL,,NULL,NULL,NULL
+"companies","partnership_status","varchar(50)","YES",,NULL,,NULL,NULL,NULL
+"companies","max_internslots","int","YES",,NULL,,NULL,NULL,NULL
+"companies","revenue_growth","decimal(15,2)","YES",,NULL,,NULL,NULL,NULL
+"companies","profit_margins","decimal(15,2)","YES",,NULL,,NULL,NULL,NULL
+"companies","roi","decimal(15,2)","YES",,NULL,,NULL,NULL,NULL
+"companies","roa","decimal(15,2)","YES",,NULL,,NULL,NULL,NULL
+"courseoutcomes","co_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"courseoutcomes","io_id","int","YES","MUL",NULL,,"internshipofficers.io_id","NO ACTION","NO ACTION"
+"courseoutcomes","co_version_number","int","YES",,NULL,,NULL,NULL,NULL
+"courseoutcomes","co_version_comments","text","YES",,NULL,,NULL,NULL,NULL
+"courseoutcomes","co_date_created","datetime","YES",,NULL,,NULL,NULL,NULL
+"courseoutcomes","co_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"courseoutcomesassessments","coassessment_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"courseoutcomesassessments","co_content_id","int","YES","MUL",NULL,,"courseoutcomescontents.co_content_id","NO ACTION","NO ACTION"
+"courseoutcomesassessments","assessment_content_id","int","YES","MUL",NULL,,"assessmentcontents.assessment_content_id","NO ACTION","NO ACTION"
+"courseoutcomescontents","co_content_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"courseoutcomescontents","co_id","int","YES","MUL",NULL,,"courseoutcomes.co_id","NO ACTION","NO ACTION"
+"courseoutcomescontents","co_content_text","text","YES",,NULL,,NULL,NULL,NULL
+"courseoutcomesstudentoutcomes","coso_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"courseoutcomesstudentoutcomes","so_content_id","int","YES","MUL",NULL,,"studentoutcomescontents.so_content_id","NO ACTION","NO ACTION"
+"courseoutcomesstudentoutcomes","co_content_id","int","YES","MUL",NULL,,"courseoutcomescontents.co_content_id","NO ACTION","NO ACTION"
+"departments","department_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"departments","department_name","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"departments","company_id","int","YES","MUL",NULL,,"companies.company_id","NO ACTION","NO ACTION"
+"eventrecipients","event_recipient_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"eventrecipients","event_id","int","YES","MUL",NULL,,"events.event_id","NO ACTION","NO ACTION"
+"eventrecipients","user_id","int","YES","MUL",NULL,,"users.user_id","CASCADE","NO ACTION"
+"events","event_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"events","io_id","int","YES","MUL",NULL,,"internshipofficers.io_id","NO ACTION","NO ACTION"
+"events","event_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"events","event_date","date","YES",,NULL,,NULL,NULL,NULL
+"events","event_year","int","YES",,NULL,,NULL,NULL,NULL
+"events","event_intern_year","int","YES",,NULL,,NULL,NULL,NULL
+"events","event_title","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"events","event_description","text","YES",,NULL,,NULL,NULL,NULL
+"executivedirectors","exd_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"executivedirectors","schooluser_id","int","YES","MUL",NULL,,"schoolusers.schooluser_id","CASCADE","RESTRICT"
+"executivedirectors","school_id","int","YES","MUL",NULL,,"schools.school_id","NO ACTION","NO ACTION"
+"feedback","feedback_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"feedback","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"feedback","afeedback_content_id","int","YES","MUL",NULL,,"assessmentfeedback.afeedback_content_id","NO ACTION","NO ACTION"
+"feedback","feedback_answer","text","YES",,NULL,,NULL,NULL,NULL
+"feedback","feedback_yesno","tinyint(1)","YES",,NULL,,NULL,NULL,NULL
+"finalnarratives","finalnarrative_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"finalnarratives","finalreport_id","int","YES","MUL",NULL,,"finalreports.finalreport_id","NO ACTION","NO ACTION"
+"finalnarratives","fp_id","int","YES","MUL",NULL,,"finalpapercontents.fp_id","NO ACTION","NO ACTION"
+"finalnarratives","finalnarrative_answer","text","YES",,NULL,,NULL,NULL,NULL
+"finalpapercontents","fp_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"finalpapercontents","fp_content_question","text","YES",,NULL,,NULL,NULL,NULL
+"finalpapers","fp_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"finalpapers","io_id","int","YES","MUL",NULL,,"internshipofficers.io_id","NO ACTION","NO ACTION"
+"finalpapers","fp_version_number","int","YES",,NULL,,NULL,NULL,NULL
+"finalpapers","fp_version_comments","text","YES",,NULL,,NULL,NULL,NULL
+"finalpapers","fp_date_created","datetime","YES",,NULL,,NULL,NULL,NULL
+"finalpapers","fp_filename","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"finalpapers","fp_file_path","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"finalpapers","is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"finalreports","finalreport_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"finalreports","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"finalreports","finalreport_specialization","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"finalreports","finalreport_filename","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"finalreports","finalreport_file_path","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"finalreports","finalreport_date_uploaded","datetime","YES",,NULL,,NULL,NULL,NULL
+"interns","intern_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"interns","schooluser_id","int","YES","MUL",NULL,,"schoolusers.schooluser_id","CASCADE","RESTRICT"
+"interns","program_id","int","YES","MUL",NULL,,"programs.program_id","NO ACTION","NO ACTION"
+"interns","intern_birthdate","date","YES",,NULL,,NULL,NULL,NULL
+"interns","intern_gender","varchar(50)","YES",,NULL,,NULL,NULL,NULL
+"interns","intern_city","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"interns","intern_province_or_state","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"interns","intern_postal_code","varchar(20)","YES",,NULL,,NULL,NULL,NULL
+"interns","intern_country","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"internshipgrades","internshipgrade_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"internshipgrades","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"internshipgrades","supervisor_grade","decimal(5,2)","YES",,NULL,,NULL,NULL,NULL
+"internshipgrades","supervisor_date_graded","datetime","YES",,NULL,,NULL,NULL,NULL
+"internshipgrades","io_grade","decimal(5,2)","YES",,NULL,,NULL,NULL,NULL
+"internshipgrades","io_date_graded","datetime","YES",,NULL,,NULL,NULL,NULL
+"internshipgrades","total_grade","decimal(5,2)","YES",,NULL,,NULL,NULL,NULL
+"internshipofficers","io_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"internships","internship_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"internships","intern_id","int","YES","MUL",NULL,,"interns.intern_id","NO ACTION","NO ACTION"
+"internships","supervisor_id","int","YES","MUL",NULL,,"supervisors.supervisor_id","NO ACTION","NO ACTION"
+"internships","io_id","int","YES","MUL",NULL,,"internshipofficers.io_id","NO ACTION","NO ACTION"
+"internships","internship_year","int","YES",,NULL,,NULL,NULL,NULL
+"internships","internship_date_started","date","YES",,NULL,,NULL,NULL,NULL
+"internships","internship_date_ended","date","YES",,NULL,,NULL,NULL,NULL
+"internships","internship_job_role","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"mapping","mapping_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"mapping","coassessment_id","int","YES","MUL",NULL,,"courseoutcomesassessments.coassessment_id","NO ACTION","NO ACTION"
+"mapping","coso_id","int","YES","MUL",NULL,,"courseoutcomesstudentoutcomes.coso_id","NO ACTION","NO ACTION"
+"mapping","map_version_number","int","YES",,NULL,,NULL,NULL,NULL
+"mapping","map_version_comments","text","YES",,NULL,,NULL,NULL,NULL
+"mapping","map_date_created","datetime","YES",,NULL,,NULL,NULL,NULL
+"mapping","map_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"mappingvalidations","mappingvalidations_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"mappingvalidations","so_id","int","YES","MUL",NULL,,"studentoutcomes.so_id","NO ACTION","NO ACTION"
+"mappingvalidations","pd_id","int","YES","MUL",NULL,,"programdirectors.pd_id","CASCADE","NO ACTION"
+"mappingvalidations","pd_is_validated","tinyint(1)","YES",,NULL,,NULL,NULL,NULL
+"mappingvalidations","pd_validated_date","datetime","YES",,NULL,,NULL,NULL,NULL
+"mappingvalidations","exd_id","int","YES","MUL",NULL,,"executivedirectors.exd_id","CASCADE","NO ACTION"
+"mappingvalidations","exd_is_validated","tinyint(1)","YES",,NULL,,NULL,NULL,NULL
+"mappingvalidations","exd_validated_date","datetime","YES",,NULL,,NULL,NULL,NULL
+"notificationrecipients","notifrecip_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"notificationrecipients","notification_id","int","YES","MUL",NULL,,"notifications.notification_id","CASCADE","NO ACTION"
+"notificationrecipients","user_id","int","YES","MUL",NULL,,"users.user_id","CASCADE","NO ACTION"
+"notificationrecipients","notifrecip_is_read","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"notificationrecipients","notifrecip_is_resolved","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"notifications","notification_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"notifications","user_id","int","YES","MUL",NULL,,"users.user_id","CASCADE","NO ACTION"
+"notifications","notif_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"notifications","notif_type","varchar(50)","YES",,NULL,,NULL,NULL,NULL
+"notifications","notif_message","text","YES",,NULL,,NULL,NULL,NULL
+"onetimepasswords","otp_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"onetimepasswords","schooluser_id","int","YES","MUL",NULL,,"schoolusers.schooluser_id","NO ACTION","NO ACTION"
+"onetimepasswords","otp_code","varchar(20)","YES",,NULL,,NULL,NULL,NULL
+"onetimepasswords","otp_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"onetimepasswords","otp_date_expiry","datetime","YES",,NULL,,NULL,NULL,NULL
+"onetimepasswords","otp_attempts","int","YES",,"0",,NULL,NULL,NULL
+"passwordresets","passreset_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"passwordresets","schooluser_id","int","YES","MUL",NULL,,"schoolusers.schooluser_id","CASCADE","RESTRICT"
+"passwordresets","passreset_token","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"passwordresets","passreset_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"passwordresets","passreset_date_expiry","datetime","YES",,NULL,,NULL,NULL,NULL
+"passwordresets","passreset_is_used","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"programdirectors","pd_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"programdirectors","schooluser_id","int","YES","MUL",NULL,,"schoolusers.schooluser_id","CASCADE","RESTRICT"
+"programdirectors","program_id","int","YES","MUL",NULL,,"programs.program_id","NO ACTION","NO ACTION"
+"programs","program_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"programs","program_name","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"programs","school_id","int","YES","MUL",NULL,,"schools.school_id","NO ACTION","NO ACTION"
+"ratelimits","rl_id","bigint unsigned","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"ratelimits","rl_key","varchar(100)","NO","MUL",NULL,,NULL,NULL,NULL
+"ratelimits","rl_created","datetime","NO",,NULL,,NULL,NULL,NULL
+"reportformats","reportformat_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"reportformats","user_id","int","YES","MUL",NULL,,"users.user_id","CASCADE","NO ACTION"
+"reportformats","reportf_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"reportformats","report_title","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"reportformats","report_description","text","YES",,NULL,,NULL,NULL,NULL
+"reportformats","report_template","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"reportformats","report_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"reportparameters","reportparam_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"reportparameters","reportformat_id","int","YES","MUL",NULL,,"reportformats.reportformat_id","CASCADE","NO ACTION"
+"reportparameters","report_parameter","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"reports","report_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"reports","report_title","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"reports","report_year","int","YES",,NULL,,NULL,NULL,NULL
+"reports","report_intern_year","int","YES",,NULL,,NULL,NULL,NULL
+"reports","report_filename","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"reports","report_file_path","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"reports","report_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"reports","report_remarks_text","text","YES",,NULL,,NULL,NULL,NULL
+"reports","io_id","int","YES","MUL",NULL,,"internshipofficers.io_id","NO ACTION","NO ACTION"
+"reports","report_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"schools","school_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"schools","school_name","varchar(255)","YES","UNI",NULL,,NULL,NULL,NULL
+"schoolusers","schooluser_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"schoolusers","user_id","int","YES","MUL",NULL,,"users.user_id","CASCADE","RESTRICT"
+"schoolusers","schooluser_given_id","varchar(100)","YES","UNI",NULL,,NULL,NULL,NULL
+"schoolusers","schooluser_password","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"schoolusers","profile_photo","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"sendassessments","sendassessment_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"sendassessments","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"sendassessments","sendass_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"sendassessments","sendass_date","date","YES",,NULL,,NULL,NULL,NULL
+"sendassessments","sendass_token","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"statuses","status_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"statuses","internship_id","int","YES","MUL",NULL,,"internships.internship_id","NO ACTION","NO ACTION"
+"statuses","status_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"statuses","status_text","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"statuses","status_remarks","text","YES",,NULL,,NULL,NULL,NULL
+"stringliterals","string_literal_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"stringliterals","string_name","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"stringliterals","string_content","text","YES",,NULL,,NULL,NULL,NULL
+"stringliterals","string_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"stringliterals","schooluser_id","int","YES","MUL",NULL,,"schoolusers.schooluser_id","CASCADE","NO ACTION"
+"studentoutcomes","so_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"studentoutcomes","program_id","int","YES","MUL",NULL,,"programs.program_id","NO ACTION","NO ACTION"
+"studentoutcomes","so_version_number","int","YES",,NULL,,NULL,NULL,NULL
+"studentoutcomes","so_version_comments","text","YES",,NULL,,NULL,NULL,NULL
+"studentoutcomes","so_date_created","datetime","YES",,NULL,,NULL,NULL,NULL
+"studentoutcomes","so_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL
+"studentoutcomescontents","so_content_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"studentoutcomescontents","so_id","int","YES","MUL",NULL,,"studentoutcomes.so_id","NO ACTION","NO ACTION"
+"studentoutcomescontents","so_content_text","text","YES",,NULL,,NULL,NULL,NULL
+"supervisors","supervisor_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"supervisors","user_id","int","YES","MUL",NULL,,"users.user_id","CASCADE","RESTRICT"
+"supervisors","supervisor_jobrole","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"supervisors","department_id","int","YES","MUL",NULL,,"departments.department_id","NO ACTION","NO ACTION"
+"supervisors","contact_no","varchar(20)","YES",,NULL,,NULL,NULL,NULL
+"userlogs","userlog_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"userlogs","user_id","int","YES","MUL",NULL,,"users.user_id","SET NULL","NO ACTION"
+"userlogs","userlog_type","varchar(255)","YES",,NULL,,NULL,NULL,NULL
+"userlogs","userlog_timestamp","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"userlogs","userlog_ip_address","varchar(45)","YES",,NULL,,NULL,NULL,NULL
+"userlogs","userlog_device_info","text","YES",,NULL,,NULL,NULL,NULL
+"users","user_id","int","NO","PRI",NULL,"auto_increment",NULL,NULL,NULL
+"users","user_first_name","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"users","user_last_name","varchar(100)","YES",,NULL,,NULL,NULL,NULL
+"users","user_email","varchar(255)","YES","UNI",NULL,,NULL,NULL,NULL
+"users","user_date_created","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED",NULL,NULL,NULL
+"users","user_date_updated","timestamp","YES",,"CURRENT_TIMESTAMP","DEFAULT_GENERATED on update CURRENT_TIMESTAMP",NULL,NULL,NULL
+"users","user_role","varchar(50)","YES",,NULL,,NULL,NULL,NULL
+"users","user_is_archived","tinyint(1)","YES",,"0",,NULL,NULL,NULL

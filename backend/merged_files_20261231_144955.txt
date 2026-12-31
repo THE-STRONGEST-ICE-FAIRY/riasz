@@ -1,0 +1,1542 @@
+﻿================================================================================
+MERGED FILES EXPORT
+Directory : D:\Repositories\riasz\backend
+Created   : 2026-12-31 14:49:55
+File Count: 5
+================================================================================
+
+MERGED FILES TREE:
+--------------------------------------------------------------------------------
+backend/
+|-- app/
+|   |-- intern/
+|   |   |-- get-user-tab.php
+|   |   +-- intern-api.php
+|   +-- officer/
+|       +-- api/
+|           +-- interns.php
++-- assets/
+    +-- intern/
+        +-- js/
+            |-- core.js
+            +-- profile.js
+--------------------------------------------------------------------------------
+
+================================================================================
+FILE: app\intern\get-user-tab.php
+PATH: D:\Repositories\riasz\backend\app\intern\get-user-tab.php
+--------------------------------------------------------------------------------
+<?php
+declare(strict_types=1);
+
+/**
+ * get-user-tab.php
+ * Thin router for session/profile actions.
+ * All shared setup + helpers live in bootstrap.php.
+ */
+
+require_once __DIR__ . '/bootstrap.php';
+
+$__scriptBase = basename($_SERVER['SCRIPT_FILENAME'] ?? '');
+if (defined('RIAS_VIA_HANDLER') || $__scriptBase === 'get-user-tab.php' || $__scriptBase === 'getusertab.php') {
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
+
+    try {
+        $pdo = getDbConnection();
+        $rawInput = file_get_contents('php://input');
+        $input = json_decode($rawInput ?: '', true);
+        if (!is_array($input)) {
+            $input = [];
+            if (!empty($rawInput) && empty($_POST)) {
+                parse_str($rawInput, $parsed);
+                if (is_array($parsed)) {
+                    $input = $parsed;
+                }
+            }
+        }
+
+        $action = $_POST['action'] ?? $_GET['action'] ?? $input['action'] ?? '';
+        $tabId = resolveTabId($input);
+
+        if ($action === 'logout') {
+            $user = $tabId !== '' ? getUserFromTab($pdo, $tabId) : null;
+            if ($user) {
+                logUserAction($pdo, (int) $user['user_id'], 'Logged out of Intern Portal');
+            }
+
+            if ($tabId !== '') {
+                unset($_SESSION['accounts'][$tabId], $_SESSION['tabs'][$tabId], $_SESSION['otp_pending'][$tabId]);
+                if (isset($_SESSION['active_tab']) && $_SESSION['active_tab'] === $tabId) {
+                    unset($_SESSION['active_tab']);
+                }
+            }
+
+            if (empty($_SESSION['accounts']) && empty($_SESSION['tabs'])) {
+                destroy_session_completely();
+            }
+
+            jsonResponse([
+                'status'  => 'success',
+                'success' => true,
+                'message' => 'Logged out',
+            ]);
+        }
+
+        $user = requireInternUser($pdo, $tabId);
+        $userId = (int) $user['user_id'];
+
+        $pwStmt = $pdo->prepare("SELECT schooluser_password FROM schoolusers WHERE user_id = ? LIMIT 1");
+        $pwStmt->execute([$userId]);
+        $hasPassword = !empty($pwStmt->fetchColumn());
+
+        if ($action === 'me') {
+            unset($user['user_password']);
+            $user['has_password'] = $hasPassword;
+            jsonResponse([
+                'status' => 'success',
+                'user'   => $user,
+            ]);
+        }
+
+        if ($action === 'profile') {
+            $profile = fetchFullInternProfile($pdo, $userId);
+            if (!$profile) {
+                jsonResponse([
+                    'status'  => 'error',
+                    'error'   => 'Profile not found',
+                    'message' => 'Profile not found',
+                ], 404);
+            }
+            $profile['has_password'] = $hasPassword;
+
+            jsonResponse([
+                'status'  => 'success',
+                'user'    => $profile,
+                'profile' => $profile,
+            ]);
+        }
+
+        if ($action === 'update_profile') {
+            $data = array_merge($input, $_POST);
+            $pdo->beginTransaction();
+
+            $current = fetchFullInternProfile($pdo, $userId);
+
+            $firstName = trim((string) ($data['first_name'] ?? $data['user_first_name'] ?? $current['user_first_name'] ?? ''));
+            $middleName = trim((string) ($data['middle_name'] ?? $data['user_middle_name'] ?? $current['user_middle_name'] ?? ''));
+            $lastName = trim((string) ($data['last_name'] ?? $data['user_last_name'] ?? $current['user_last_name'] ?? ''));
+            $suffix = trim((string) ($data['suffix'] ?? $data['user_suffix'] ?? $current['user_suffix'] ?? ''));
+            $email = trim((string) ($data['email'] ?? $data['user_email'] ?? $current['user_email'] ?? ''));
+            $contact = trim((string) ($data['contact_num'] ?? $data['user_contact_num'] ?? $current['user_contact_num'] ?? ''));
+            $gender = trim((string) ($data['gender'] ?? $data['user_sex'] ?? $current['user_sex'] ?? ''));
+            $birthdateVal = $data['birthdate'] ?? $data['user_birthdate'] ?? $current['user_birthdate'] ?? null;
+            $birthdate = ($birthdateVal !== null && trim((string) $birthdateVal) !== '') ? trim((string) $birthdateVal) : null;
+
+            $givenId = trim((string) ($data['school_id'] ?? $data['schooluser_given_id'] ?? $data['intern_student_num'] ?? $current['schooluser_given_id'] ?? ''));
+            $city = trim((string) ($data['city'] ?? $data['intern_city'] ?? $current['intern_city'] ?? ''));
+            $province = trim((string) ($data['province'] ?? $data['intern_province_or_state'] ?? $current['intern_province_or_state'] ?? ''));
+            $postalCode = trim((string) ($data['postal_code'] ?? $data['intern_postal_code'] ?? $current['intern_postal_code'] ?? ''));
+            $country = trim((string) ($data['country'] ?? $data['intern_country'] ?? $current['intern_country'] ?? ''));
+            $yearLevel = $data['intern_year_level'] ?? $data['year_level'] ?? $current['intern_year_level'] ?? null;
+
+            $uploadedPhotoRelPath = null;
+            if (isset($_FILES['profile_photo']) && (int) $_FILES['profile_photo']['error'] === UPLOAD_ERR_OK) {
+                $file = $_FILES['profile_photo'];
+                if ((int) $file['size'] > 10 * 1024 * 1024) {
+                    throw new RuntimeException('Profile photo exceeds the 10MB limit.');
+                }
+                $ext = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+                $allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+                $allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
+                $mime = $finfo->file((string) $file['tmp_name']) ?: '';
+
+                if (!in_array($ext, $allowedExts, true) || !in_array($mime, $allowedMimes, true)) {
+                    throw new RuntimeException('Unsupported image format.');
+                }
+
+                $uploadDir = __DIR__ . '/../../../uploads/profilephotos';
+                if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+                    throw new RuntimeException('Failed to create profile photo upload directory.');
+                }
+
+                $safeName = time() . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+                $destPath = $uploadDir . '/' . $safeName;
+                if (!move_uploaded_file((string) $file['tmp_name'], $destPath)) {
+                    throw new RuntimeException('Failed to save profile photo.');
+                }
+
+                $uploadedPhotoRelPath = 'uploads/profilephotos/' . $safeName;
+            }
+
+            $userSets = [
+                'user_first_name = :fname',
+                'user_last_name = :lname',
+                'user_email = :email',
+            ];
+            if (tableHasColumn($pdo, 'users', 'user_contact_num')) {
+                $userSets[] = 'user_contact_num = :contact';
+            }
+            $userParams = [
+                ':fname' => $firstName,
+                ':lname' => $lastName,
+                ':email' => $email,
+                ':uid'   => $userId,
+            ];
+
+            if (tableHasColumn($pdo, 'users', 'user_contact_num')) {
+                $userParams[':contact'] = $contact;
+            }
+            if (tableHasColumn($pdo, 'users', 'user_middle_name')) {
+                $userSets[] = 'user_middle_name = :mname';
+                $userParams[':mname'] = $middleName;
+            }
+            if (tableHasColumn($pdo, 'users', 'user_suffix')) {
+                $userSets[] = 'user_suffix = :suffix';
+                $userParams[':suffix'] = $suffix;
+            }
+            if (tableHasColumn($pdo, 'users', 'user_sex')) {
+                $userSets[] = 'user_sex = :sex';
+                $userParams[':sex'] = $gender;
+            }
+            if (tableHasColumn($pdo, 'users', 'user_birthdate')) {
+                $userSets[] = 'user_birthdate = :bdate';
+                $userParams[':bdate'] = $birthdate;
+            }
+            if ($uploadedPhotoRelPath !== null && tableHasColumn($pdo, 'users', 'user_profile_pic')) {
+                $userSets[] = 'user_profile_pic = :pic';
+                $userParams[':pic'] = $uploadedPhotoRelPath;
+            }
+
+            $stmtUser = $pdo->prepare("UPDATE users SET " . implode(', ', $userSets) . " WHERE user_id = :uid");
+            $stmtUser->execute($userParams);
+
+            if (!empty($current['schooluser_id'])) {
+                if ($uploadedPhotoRelPath !== null) {
+                    $stmtSu = $pdo->prepare("
+                        UPDATE schoolusers
+                        SET schooluser_given_id = :gid, profile_photo = :photo
+                        WHERE user_id = :uid
+                    ");
+                    $stmtSu->execute([
+                        ':gid'   => $givenId,
+                        ':photo' => $uploadedPhotoRelPath,
+                        ':uid'   => $userId,
+                    ]);
+                } else {
+                    $stmtSu = $pdo->prepare("
+                        UPDATE schoolusers
+                        SET schooluser_given_id = :gid
+                        WHERE user_id = :uid
+                    ");
+                    $stmtSu->execute([
+                        ':gid' => $givenId,
+                        ':uid' => $userId,
+                    ]);
+                }
+
+                $stmtIntern = $pdo->prepare("
+                    UPDATE interns
+                    SET
+                        intern_birthdate = :bdate,
+                        intern_gender = :gender,
+                        intern_city = :city,
+                        intern_province_or_state = :prov,
+                        intern_postal_code = :postal,
+                        intern_country = :country
+                    WHERE schooluser_id = :suid
+                ");
+                $stmtIntern->execute([
+                    ':bdate'   => $birthdate,
+                    ':gender'  => $gender,
+                    ':city'    => $city,
+                    ':prov'    => $province,
+                    ':postal'  => $postalCode,
+                    ':country' => $country,
+                    ':suid'    => (int) $current['schooluser_id'],
+                ]);
+
+                if ($yearLevel !== null && trim((string) $yearLevel) !== '') {
+                    try {
+                        $stmtYl = $pdo->prepare("UPDATE interns SET intern_year_level = :yl WHERE schooluser_id = :suid");
+                        $stmtYl->execute([':yl' => (int) $yearLevel, ':suid' => (int) $current['schooluser_id']]);
+                    } catch (Throwable $e) {
+                        error_log('Optional intern_year_level update skipped: ' . $e->getMessage());
+                    }
+                }
+            }
+
+            logUserAction($pdo, $userId, 'Updated personal profile details');
+            $pdo->commit();
+
+            jsonResponse([
+                'status'  => 'success',
+                'success' => true,
+                'message' => 'Profile updated successfully',
+            ]);
+        }
+
+        jsonResponse(['status' => 'error', 'error' => 'Invalid action'], 400);
+    } catch (RuntimeException $e) {
+        if (isset($pdo) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        jsonResponse([
+            'status'  => 'error',
+            'error'   => $e->getMessage(),
+            'message' => $e->getMessage(),
+        ], 400);
+    } catch (Throwable $e) {
+        if (isset($pdo) && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('get-user-tab.php error: ' . $e->getMessage());
+        jsonResponse([
+            'status'  => 'error',
+            'error'   => 'An unexpected server error occurred.',
+            'message' => 'An unexpected server error occurred.',
+        ], 500);
+    }
+}
+--------------------------------------------------------------------------------
+END OF FILE: app\intern\get-user-tab.php
+
+================================================================================
+FILE: app\intern\intern-api.php
+PATH: D:\Repositories\riasz\backend\app\intern\intern-api.php
+--------------------------------------------------------------------------------
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/bootstrap.php';
+
+function formatProfilePhotoUrl(?string $photo): ?string {
+    if ($photo === null) {
+        return null;
+    }
+
+    $photo = trim($photo);
+    if ($photo === '') {
+        return null;
+    }
+
+    if (
+        preg_match('#^(https?:)?//#i', $photo) ||
+        str_starts_with($photo, '/') ||
+        str_starts_with($photo, '../') ||
+        str_starts_with($photo, 'uploads/')
+    ) {
+        return $photo;
+    }
+
+    return '../../../uploads/profilephotos/' . rawurlencode(basename($photo));
+}
+
+function getInternContext(PDO $pdo, int $userId): array {
+    $profile = fetchFullInternProfile($pdo, $userId);
+
+    if (is_array($profile) && array_key_exists('profile_photo', $profile)) {
+        $profile['profile_photo'] = formatProfilePhotoUrl(
+            $profile['profile_photo'] !== null ? (string) $profile['profile_photo'] : null
+        );
+    }
+
+    $placement = null;
+    if (!empty($profile['schooluser_id'])) {
+        $stmtPlace = $pdo->prepare("
+            SELECT
+                it.*,
+                it.internship_date_started AS internship_start_date,
+                it.internship_date_ended AS internship_end_date,
+                c.company_name,
+                d.department_name,
+                CONCAT_WS(' ', sup_u.user_first_name, sup_u.user_last_name) AS supervisor_name,
+                sup_u.user_email AS supervisor_email
+            FROM internships it
+            INNER JOIN interns i ON i.intern_id = it.intern_id
+            LEFT JOIN supervisors sup ON sup.supervisor_id = it.supervisor_id
+            LEFT JOIN departments d ON d.department_id = sup.department_id
+            LEFT JOIN companies c ON c.company_id = d.company_id
+            LEFT JOIN users sup_u ON sup_u.user_id = sup.user_id
+            WHERE i.schooluser_id = :suid
+            ORDER BY it.internship_id DESC
+            LIMIT 1
+        ");
+        $stmtPlace->execute([':suid' => (int) $profile['schooluser_id']]);
+        $placement = $stmtPlace->fetch() ?: null;
+    }
+
+    return [
+        'profile'       => $profile,
+        'placement'     => $placement,
+        'internship_id' => $placement ? (int) $placement['internship_id'] : null,
+        'intern_id'     => !empty($profile['intern_id']) ? (int) $profile['intern_id'] : null,
+    ];
+}
+
+function handleUpload(string $fieldName, string $subDir, array $allowedExts, array $allowedMimes = [], ?string $fallbackField = 'file'): array {
+    if (!isset($_FILES[$fieldName]) && $fallbackField !== null && isset($_FILES[$fallbackField])) {
+        $fieldName = $fallbackField;
+    }
+    if (!isset($_FILES[$fieldName]) || (int) $_FILES[$fieldName]['error'] !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Please choose a valid file to upload.');
+    }
+
+    $file = $_FILES[$fieldName];
+    if ((int) $file['size'] > 15 * 1024 * 1024) {
+        throw new RuntimeException('File exceeds the 15MB upload limit.');
+    }
+
+    $origName = basename((string) $file['name']);
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    if (!in_array($ext, $allowedExts, true)) {
+        throw new RuntimeException('Unsupported file type. Allowed: ' . implode(', ', $allowedExts));
+    }
+
+    if (!empty($allowedMimes)) {
+        $finfo = new finfo(FILEINFO_MIME_TYPE);
+        $mime = $finfo->file((string) $file['tmp_name']) ?: '';
+        if (!in_array($mime, $allowedMimes, true)) {
+            throw new RuntimeException('File content does not match an allowed format.');
+        }
+    }
+
+    $targetDir = __DIR__ . '/../../../uploads/' . $subDir;
+    if (!is_dir($targetDir) && !mkdir($targetDir, 0775, true) && !is_dir($targetDir)) {
+        throw new RuntimeException('Failed to create upload directory.');
+    }
+
+    $safeName = date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+    $destPath = $targetDir . '/' . $safeName;
+    if (!move_uploaded_file((string) $file['tmp_name'], $destPath)) {
+        throw new RuntimeException('Failed to save uploaded file.');
+    }
+
+    return [
+        'filename'  => $origName,
+        'file_path' => '/uploads/' . $subDir . '/' . $safeName,
+    ];
+}
+
+function requireInternshipId(?int $internshipId): int {
+    if (!$internshipId) {
+        jsonResponse(['error' => 'No active internship placement found for your account.'], 400);
+    }
+    return $internshipId;
+}
+
+function getLatestFinalReportId(PDO $pdo, int $internshipId): ?int {
+    $stmt = $pdo->prepare("
+        SELECT finalreport_id
+        FROM finalreports
+        WHERE internship_id = :iid
+        ORDER BY finalreport_id DESC
+        LIMIT 1
+    ");
+    $stmt->execute([':iid' => $internshipId]);
+    $id = $stmt->fetchColumn();
+    return $id !== false ? (int) $id : null;
+}
+
+try {
+    $pdo = getDbConnection();
+    $rawInput = file_get_contents('php://input');
+    $jsonInput = json_decode($rawInput ?: '', true);
+    $input = is_array($jsonInput) ? array_merge($_POST, $jsonInput) : $_POST;
+
+    $tabId = resolveTabId($input);
+    $user = requireInternUser($pdo, $tabId);
+
+    $userId = (int) $user['user_id'];
+    $action = (string) ($_GET['action'] ?? $_POST['action'] ?? $input['action'] ?? '');
+    $ctx = getInternContext($pdo, $userId);
+    $internshipId = $ctx['internship_id'];
+
+    if ($action === 'dashboard') {
+        $stmtNotifs = $pdo->prepare("
+            SELECT
+                n.notification_id AS notif_id,
+                n.notif_type AS notif_subject,
+                n.notif_message,
+                n.notif_date_created,
+                nr.notifrecip_is_read
+            FROM notificationrecipients nr
+            INNER JOIN notifications n ON n.notification_id = nr.notification_id
+            WHERE nr.user_id = :uid
+            ORDER BY n.notif_date_created DESC
+            LIMIT 25
+        ");
+        $stmtNotifs->execute([':uid' => $userId]);
+        $notifications = $stmtNotifs->fetchAll();
+
+        $stmtEvents = $pdo->prepare("
+            SELECT e.event_id, e.event_title, e.event_description, e.event_date
+            FROM eventrecipients er
+            INNER JOIN events e ON e.event_id = er.event_id
+            WHERE er.user_id = :uid
+            ORDER BY e.event_date ASC
+            LIMIT 20
+        ");
+        $stmtEvents->execute([':uid' => $userId]);
+        $events = $stmtEvents->fetchAll();
+
+        $statuses = [];
+        $attendanceReports = [];
+        $attendanceLogs = [];
+        $accomplishmentReports = [];
+        $accomplishmentLogs = [];
+        $finalReport = null;
+        $finalReportId = 0;
+        $evaluation = [
+            'grades'            => null,
+            'assessment_scores' => [],
+            'feedback'          => [],
+        ];
+
+        if ($internshipId) {
+            $stmtStatus = $pdo->prepare("
+                SELECT status_id, internship_id, status_date_created, status_text, status_remarks
+                FROM statuses
+                WHERE internship_id = :iid
+                ORDER BY status_date_created DESC
+                LIMIT 50
+            ");
+            $stmtStatus->execute([':iid' => $internshipId]);
+            $statuses = $stmtStatus->fetchAll();
+
+            $stmtAttRep = $pdo->prepare("
+                SELECT
+                    attrep_id,
+                    internship_id,
+                    attrep_month,
+                    attrep_position,
+                    attrep_filename,
+                    attrep_file_path,
+                    attrep_date_uploaded
+                FROM attendancereports
+                WHERE internship_id = :iid
+                ORDER BY attrep_date_uploaded DESC, attrep_id DESC
+            ");
+            $stmtAttRep->execute([':iid' => $internshipId]);
+            $attendanceReports = $stmtAttRep->fetchAll();
+
+            $stmtAttLog = $pdo->prepare("
+                SELECT
+                    al.attlog_id,
+                    al.attrep_id,
+                    ar.attrep_month,
+                    al.attlog_date,
+                    al.attlog_time_in,
+                    al.attlog_time_out
+                FROM attendancelogs al
+                INNER JOIN attendancereports ar ON ar.attrep_id = al.attrep_id
+                WHERE ar.internship_id = :iid
+                ORDER BY al.attlog_date DESC, al.attlog_id DESC
+            ");
+            $stmtAttLog->execute([':iid' => $internshipId]);
+            $attendanceLogs = $stmtAttLog->fetchAll();
+
+            $stmtAccRep = $pdo->prepare("
+                SELECT
+                    accreport_id,
+                    accreport_id AS accrep_id,
+                    internship_id,
+                    accrep_month,
+                    accrep_position,
+                    accrep_filename,
+                    accrep_file_path,
+                    accrep_date_uploaded
+                FROM accomplishmentreports
+                WHERE internship_id = :iid
+                ORDER BY accrep_date_uploaded DESC, accreport_id DESC
+            ");
+            $stmtAccRep->execute([':iid' => $internshipId]);
+            $accomplishmentReports = $stmtAccRep->fetchAll();
+
+            $stmtAccLog = $pdo->prepare("
+                SELECT
+                    acl.acclog_id,
+                    acl.accomplishment_id AS accrep_id,
+                    acr.accrep_month,
+                    acl.acclog_text
+                FROM accomplishmentlogs acl
+                INNER JOIN accomplishmentreports acr ON acr.accreport_id = acl.accomplishment_id
+                WHERE acr.internship_id = :iid
+                ORDER BY acl.acclog_id DESC
+            ");
+            $stmtAccLog->execute([':iid' => $internshipId]);
+            $accomplishmentLogs = $stmtAccLog->fetchAll();
+
+            $stmtFinal = $pdo->prepare("
+                SELECT
+                    finalreport_id,
+                    internship_id,
+                    finalreport_specialization,
+                    finalreport_filename,
+                    finalreport_file_path,
+                    finalreport_date_uploaded
+                FROM finalreports
+                WHERE internship_id = :iid
+                ORDER BY finalreport_date_uploaded DESC, finalreport_id DESC
+                LIMIT 1
+            ");
+            $stmtFinal->execute([':iid' => $internshipId]);
+            $finalReport = $stmtFinal->fetch() ?: null;
+            $finalReportId = $finalReport ? (int) $finalReport['finalreport_id'] : 0;
+
+            $stmtGrades = $pdo->prepare("
+                SELECT
+                    supervisor_grade,
+                    supervisor_date_graded,
+                    io_grade,
+                    io_date_graded,
+                    total_grade
+                FROM internshipgrades
+                WHERE internship_id = :iid
+                ORDER BY internshipgrade_id DESC
+                LIMIT 1
+            ");
+            $stmtGrades->execute([':iid' => $internshipId]);
+            $evaluation['grades'] = $stmtGrades->fetch() ?: null;
+
+            $stmtScores = $pdo->prepare("
+                SELECT
+                    ac.ass_content_question AS assessmentcontent_text,
+                    ag.assessment_grade AS assessmentgrade_score
+                FROM assessmentgrades ag
+                INNER JOIN assessmentcontents ac ON ac.assessment_content_id = ag.assessment_content_id
+                WHERE ag.internship_id = :iid
+                ORDER BY ag.assessment_content_id ASC
+            ");
+            $stmtScores->execute([':iid' => $internshipId]);
+            $evaluation['assessment_scores'] = $stmtScores->fetchAll();
+
+            $stmtFeedback = $pdo->prepare("
+                SELECT
+                    af.afeedback_question AS assessmentfeedback_question,
+                    f.feedback_answer,
+                    f.feedback_yesno
+                FROM feedback f
+                LEFT JOIN assessmentfeedback af ON af.afeedback_content_id = f.afeedback_content_id
+                WHERE f.internship_id = :iid
+                ORDER BY f.feedback_id ASC
+            ");
+            $stmtFeedback->execute([':iid' => $internshipId]);
+            $evaluation['feedback'] = $stmtFeedback->fetchAll();
+        }
+
+        $stmtNarratives = $pdo->prepare("
+            SELECT
+                fpc.fp_id,
+                fpc.fp_id AS finalpapercontent_id,
+                fpc.fp_content_question,
+                fpc.fp_content_question AS finalpapercontent_question,
+                fn.finalnarrative_id,
+                fn.finalnarrative_answer
+            FROM finalpapercontents fpc
+            LEFT JOIN finalnarratives fn
+                ON fn.fp_id = fpc.fp_id AND fn.finalreport_id = :frid
+            ORDER BY fpc.fp_id ASC
+        ");
+        $stmtNarratives->execute([':frid' => $finalReportId]);
+        $narratives = $stmtNarratives->fetchAll();
+
+        jsonResponse([
+            'profile'                => $ctx['profile'],
+            'placement'              => $ctx['placement'],
+            'notifications'          => $notifications,
+            'events'                 => $events,
+            'narratives'             => $narratives,
+            'statuses'               => $statuses,
+            'attendance_reports'     => $attendanceReports,
+            'attendance_logs'        => $attendanceLogs,
+            'accomplishment_reports' => $accomplishmentReports,
+            'accomplishment_logs'    => $accomplishmentLogs,
+            'final_report'           => $finalReport,
+            'evaluation'             => $evaluation,
+        ]);
+    }
+
+    if ($action === 'mark_all_notifications_read') {
+        $stmt = $pdo->prepare("
+            UPDATE notificationrecipients
+            SET notifrecip_is_read = 1
+            WHERE user_id = :uid
+        ");
+        $stmt->execute([':uid' => $userId]);
+        jsonResponse(['success' => true]);
+    }
+
+    if ($action === 'mark_notification_read') {
+        $notifId = (int) ($input['notif_id'] ?? $input['notification_id'] ?? 0);
+        if ($notifId <= 0) {
+            jsonResponse(['error' => 'Invalid notification ID.'], 400);
+        }
+        $stmt = $pdo->prepare("
+            UPDATE notificationrecipients
+            SET notifrecip_is_read = 1
+            WHERE user_id = :uid AND notification_id = :nid
+        ");
+        $stmt->execute([':uid' => $userId, ':nid' => $notifId]);
+        jsonResponse(['success' => true]);
+    }
+
+    if ($action === 'add_status') {
+        $iid = requireInternshipId($internshipId);
+        $statusText = trim((string) ($input['status_text'] ?? $input['message'] ?? $input['status_message'] ?? ''));
+        $statusRemarks = trim((string) ($input['status_remarks'] ?? $input['remarks'] ?? ''));
+        if ($statusText === '') {
+            jsonResponse(['error' => 'Status milestone cannot be empty.'], 400);
+        }
+        $stmt = $pdo->prepare("
+            INSERT INTO statuses (internship_id, status_text, status_remarks, status_date_created)
+            VALUES (:iid, :txt, :rem, NOW())
+        ");
+        $stmt->execute([
+            ':iid' => $iid,
+            ':txt' => $statusText,
+            ':rem' => $statusRemarks !== '' ? $statusRemarks : null,
+        ]);
+        jsonResponse(['success' => true, 'id' => (int) $pdo->lastInsertId()]);
+    }
+
+    if ($action === 'upload_attendance_report') {
+        $iid = requireInternshipId($internshipId);
+        $upload = handleUpload(
+            'report_file',
+            'reports',
+            ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg'],
+            [
+                'application/pdf',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.ms-excel',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'image/png',
+                'image/jpeg',
+            ]
+        );
+        $month = trim((string) ($input['month'] ?? $input['attrep_month'] ?? $input['period'] ?? ''));
+        $position = trim((string) ($input['position'] ?? $input['attrep_position'] ?? ''));
+        $stmt = $pdo->prepare("
+            INSERT INTO attendancereports (
+                internship_id,
+                attrep_month,
+                attrep_position,
+                attrep_filename,
+                attrep_file_path,
+                attrep_date_uploaded
+            )
+            VALUES (:iid, :month, :pos, :fname, :path, NOW())
+        ");
+        $stmt->execute([
+            ':iid'   => $iid,
+            ':month' => $month !== '' ? $month : null,
+            ':pos'   => $position !== '' ? $position : null,
+            ':fname' => $upload['filename'],
+            ':path'  => $upload['file_path'],
+        ]);
+        jsonResponse([
+            'success'   => true,
+            'attrep_id' => (int) $pdo->lastInsertId(),
+            'file_path' => $upload['file_path'],
+            'filename'  => $upload['filename'],
+        ]);
+    }
+
+    if ($action === 'add_attendance_log') {
+        $iid = requireInternshipId($internshipId);
+        $attrepId = (int) ($input['attrep_id'] ?? 0);
+        $date = trim((string) ($input['attlog_date'] ?? $input['date'] ?? date('Y-m-d')));
+        $timeIn = trim((string) ($input['attlog_time_in'] ?? $input['time_in'] ?? ''));
+        $timeOut = trim((string) ($input['attlog_time_out'] ?? $input['time_out'] ?? ''));
+        if ($attrepId <= 0) {
+            jsonResponse(['error' => 'Please select an attendance report first.'], 400);
+        }
+        if ($date === '' || $timeIn === '' || $timeOut === '') {
+            jsonResponse(['error' => 'Date, time in, and time out are required.'], 400);
+        }
+
+        $stmtOwn = $pdo->prepare("
+            SELECT attrep_id FROM attendancereports
+            WHERE attrep_id = :rid AND internship_id = :iid
+            LIMIT 1
+        ");
+        $stmtOwn->execute([':rid' => $attrepId, ':iid' => $iid]);
+        if (!$stmtOwn->fetchColumn()) {
+            jsonResponse(['error' => 'Attendance report not found for your internship.'], 403);
+        }
+
+        $stmt = $pdo->prepare("
+            INSERT INTO attendancelogs (attrep_id, attlog_date, attlog_time_in, attlog_time_out)
+            VALUES (:rid, :dt, :tin, :tout)
+        ");
+        $stmt->execute([
+            ':rid'  => $attrepId,
+            ':dt'   => $date,
+            ':tin'  => $timeIn,
+            ':tout' => $timeOut,
+        ]);
+        jsonResponse(['success' => true, 'id' => (int) $pdo->lastInsertId()]);
+    }
+
+    if ($action === 'upload_accomplishment_report') {
+        $iid = requireInternshipId($internshipId);
+        $upload = handleUpload(
+            'report_file',
+            'reports',
+            ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'png', 'jpg', 'jpeg'],
+            [
+                'application/pdf',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                'application/vnd.ms-excel',
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'image/png',
+                'image/jpeg',
+            ]
+        );
+        $month = trim((string) ($input['month'] ?? $input['accrep_month'] ?? $input['period'] ?? ''));
+        $position = trim((string) ($input['position'] ?? $input['accrep_position'] ?? ''));
+        $stmt = $pdo->prepare("
+            INSERT INTO accomplishmentreports (
+                internship_id,
+                accrep_month,
+                accrep_position,
+                accrep_filename,
+                accrep_file_path,
+                accrep_date_uploaded
+            )
+            VALUES (:iid, :month, :pos, :fname, :path, NOW())
+        ");
+        $stmt->execute([
+            ':iid'   => $iid,
+            ':month' => $month !== '' ? $month : null,
+            ':pos'   => $position !== '' ? $position : null,
+            ':fname' => $upload['filename'],
+            ':path'  => $upload['file_path'],
+        ]);
+        jsonResponse([
+            'success'      => true,
+            'accreport_id' => (int) $pdo->lastInsertId(),
+            'file_path'    => $upload['file_path'],
+            'filename'     => $upload['filename'],
+        ]);
+    }
+
+    if ($action === 'add_accomplishment_log') {
+        $iid = requireInternshipId($internshipId);
+        $accrepId = (int) ($input['accrep_id'] ?? $input['accomplishment_id'] ?? $input['accreport_id'] ?? 0);
+        $text = trim((string) ($input['acclog_text'] ?? $input['summary'] ?? $input['description'] ?? ''));
+        if ($accrepId <= 0) {
+            jsonResponse(['error' => 'Please select an accomplishment report first.'], 400);
+        }
+        if ($text === '') {
+            jsonResponse(['error' => 'Accomplishment entry text is required.'], 400);
+        }
+
+        $stmtOwn = $pdo->prepare("
+            SELECT accreport_id FROM accomplishmentreports
+            WHERE accreport_id = :rid AND internship_id = :iid
+            LIMIT 1
+        ");
+        $stmtOwn->execute([':rid' => $accrepId, ':iid' => $iid]);
+        if (!$stmtOwn->fetchColumn()) {
+            jsonResponse(['error' => 'Accomplishment report not found for your internship.'], 403);
+        }
+
+        $stmt = $pdo->prepare("
+            INSERT INTO accomplishmentlogs (accomplishment_id, acclog_text)
+            VALUES (:rid, :txt)
+        ");
+        $stmt->execute([':rid' => $accrepId, ':txt' => $text]);
+        jsonResponse(['success' => true, 'id' => (int) $pdo->lastInsertId()]);
+    }
+
+    if ($action === 'upload_final_report') {
+        $iid = requireInternshipId($internshipId);
+        $upload = handleUpload(
+            'final_file',
+            'reports',
+            ['pdf', 'doc', 'docx'],
+            [
+                'application/pdf',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            ]
+        );
+        $specialization = trim((string) ($input['specialization'] ?? $input['finalreport_specialization'] ?? ''));
+        $stmt = $pdo->prepare("
+            INSERT INTO finalreports (
+                internship_id,
+                finalreport_specialization,
+                finalreport_filename,
+                finalreport_file_path,
+                finalreport_date_uploaded
+            )
+            VALUES (:iid, :spec, :fname, :path, NOW())
+        ");
+        $stmt->execute([
+            ':iid'   => $iid,
+            ':spec'  => $specialization !== '' ? $specialization : null,
+            ':fname' => $upload['filename'],
+            ':path'  => $upload['file_path'],
+        ]);
+        jsonResponse([
+            'success'        => true,
+            'finalreport_id' => (int) $pdo->lastInsertId(),
+            'file_path'      => $upload['file_path'],
+            'filename'       => $upload['filename'],
+        ]);
+    }
+
+    if ($action === 'notify_officer') {
+        $subject = trim((string) ($input['subject'] ?? 'Intern Update'));
+        $message = trim((string) ($input['message'] ?? ''));
+        if ($message === '') {
+            jsonResponse(['error' => 'Notification message cannot be empty.'], 400);
+        }
+
+        $pdo->beginTransaction();
+        $stmtN = $pdo->prepare("
+            INSERT INTO notifications (user_id, notif_type, notif_message, notif_date_created)
+            VALUES (:sender, :type, :msg, NOW())
+        ");
+        $stmtN->execute([
+            ':sender' => $userId,
+            ':type'   => $subject,
+            ':msg'    => $message,
+        ]);
+        $notifId = (int) $pdo->lastInsertId();
+
+        $stmtOff = $pdo->query("
+            SELECT user_id FROM users
+            WHERE LOWER(user_role) = 'officer'
+              AND (user_is_archived = 0 OR user_is_archived IS NULL)
+        ");
+        $officers = $stmtOff ? $stmtOff->fetchAll(PDO::FETCH_COLUMN) : [];
+
+        $stmtRec = $pdo->prepare("
+            INSERT INTO notificationrecipients (notification_id, user_id, notifrecip_is_read)
+            VALUES (:nid, :uid, 0)
+        ");
+        foreach ($officers as $officerUid) {
+            $stmtRec->execute([':nid' => $notifId, ':uid' => (int) $officerUid]);
+        }
+        $pdo->commit();
+
+        jsonResponse(['success' => true, 'notification_id' => $notifId, 'recipients' => count($officers)]);
+    }
+
+    if ($action === 'save_narrative') {
+        $iid = requireInternshipId($internshipId);
+        $fpId = (int) ($input['finalpapercontent_id'] ?? $input['fp_id'] ?? 0);
+        $answer = trim((string) ($input['answer'] ?? $input['finalnarrative_answer'] ?? ''));
+        if ($fpId <= 0) {
+            jsonResponse(['error' => 'Invalid narrative question ID.'], 400);
+        }
+
+        $finalReportId = getLatestFinalReportId($pdo, $iid);
+        if (!$finalReportId) {
+            jsonResponse(['error' => 'Please upload your final report before saving narrative responses.'], 400);
+        }
+
+        $stmtCheck = $pdo->prepare("
+            SELECT finalnarrative_id FROM finalnarratives
+            WHERE finalreport_id = :frid AND fp_id = :fpid
+            LIMIT 1
+        ");
+        $stmtCheck->execute([':frid' => $finalReportId, ':fpid' => $fpId]);
+        $existingId = $stmtCheck->fetchColumn();
+
+        if ($existingId) {
+            $stmtUpd = $pdo->prepare("
+                UPDATE finalnarratives
+                SET finalnarrative_answer = :ans
+                WHERE finalnarrative_id = :id
+            ");
+            $stmtUpd->execute([':ans' => $answer, ':id' => (int) $existingId]);
+        } else {
+            $stmtIns = $pdo->prepare("
+                INSERT INTO finalnarratives (finalreport_id, fp_id, finalnarrative_answer)
+                VALUES (:frid, :fpid, :ans)
+            ");
+            $stmtIns->execute([':frid' => $finalReportId, ':fpid' => $fpId, ':ans' => $answer]);
+        }
+
+        jsonResponse(['success' => true]);
+    }
+
+    jsonResponse(['error' => 'Unknown action: ' . $action], 400);
+} catch (Throwable $e) {
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    jsonResponse(['error' => $e->getMessage()], 500);
+}
+--------------------------------------------------------------------------------
+END OF FILE: app\intern\intern-api.php
+
+================================================================================
+FILE: app\officer\api\interns.php
+PATH: D:\Repositories\riasz\backend\app\officer\api\interns.php
+--------------------------------------------------------------------------------
+<?php
+// $conn is already loaded by public/officer/handler.php -> app/officer/require_officer.php
+header('Content-Type: application/json; charset=utf-8');
+ini_set('display_errors', 0);
+ini_set('log_errors', 1);
+
+// 4 ups: api -> officer -> app -> backend -> riasz
+$phpMailerDir = __DIR__ . '/../../../../utilities/PHPMailer/';
+require_once $phpMailerDir . 'PHPMailer.php';
+require_once $phpMailerDir . 'SMTP.php';
+require_once $phpMailerDir . 'Exception.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception as MailException;
+
+if (!defined('APP_RESET_BASE_URL')) {
+    define('APP_RESET_BASE_URL', 'http://localhost/backend/public');
+}
+
+function build_reset_link(string $token): string {
+    return rtrim(APP_RESET_BASE_URL, '/') . '/reset.php?' . http_build_query(['token' => $token]);
+}
+
+function normalize_profile_picture_url(?string $pic): ?string {
+    $pic = trim((string) $pic);
+    if ($pic === '') return null;
+    if (preg_match('#^(https?:)?//#i', $pic) || str_starts_with($pic, '/')) {
+        return $pic;
+    }
+    if (str_starts_with($pic, 'uploads/')) {
+        return '../../../' . $pic;
+    }
+    return '../../../uploads/profilephotos/' . rawurlencode($pic);
+}
+
+$method = $_SERVER['REQUEST_METHOD'];
+$action = $_GET['action'] ?? '';
+
+// GET: Fetch Intern Masterlist
+if ($method === 'GET') {
+    $sql = "
+    SELECT 
+        i.intern_id,
+        u.user_first_name AS first_name,
+        u.user_last_name AS last_name,
+        CONCAT(u.user_first_name, ' ', u.user_last_name) AS full_name,
+        su.schooluser_given_id,
+        su.profile_photo,
+        p.program_id,
+        p.program_name,
+        s.school_id,
+        s.school_name,
+        u.user_email AS email,
+        i.intern_birthdate AS birthdate,
+        i.intern_gender AS gender,
+        i.intern_city AS city,
+        i.intern_province_or_state AS province_or_state,
+        i.intern_postal_code AS postal_code,
+        i.intern_country AS country,
+        su.schooluser_password
+    FROM interns i
+    JOIN schoolusers su ON i.schooluser_id = su.schooluser_id
+    JOIN users u ON su.user_id = u.user_id
+    JOIN programs p ON i.program_id = p.program_id
+    JOIN schools s ON p.school_id = s.school_id
+    ";
+
+    $stmt = $conn->query($sql);
+    $interns = [];
+
+    while ($row = $stmt->fetch()) {
+        if (is_null($row['schooluser_password'])) {
+            $status = 'Pending';
+        } elseif (empty($row['full_name']) || empty($row['schooluser_given_id']) || empty($row['program_name']) || empty($row['school_name']) || empty($row['email']) || empty($row['birthdate']) || empty($row['gender']) || empty($row['city']) || empty($row['province_or_state']) || empty($row['postal_code']) || empty($row['country'])) {
+            $status = 'Incomplete';
+        } else {
+            $status = 'OK';
+        }
+
+        $interns[] = [
+            'intern_id' => $row['intern_id'],
+            'first_name' => $row['first_name'],
+            'last_name' => $row['last_name'],
+            'full_name' => $row['full_name'],
+            'schooluser_given_id' => $row['schooluser_given_id'],
+            'program_name' => $row['program_name'],
+            'school_name' => $row['school_name'],
+            'email' => $row['email'],
+            'birthdate' => $row['birthdate'],
+            'gender' => $row['gender'],
+            'city' => $row['city'],
+            'province_or_state' => $row['province_or_state'],
+            'postal_code' => $row['postal_code'],
+            'country' => $row['country'],
+            'account_status' => $status,
+            'school_id' => $row['school_id'],
+            'program_id' => $row['program_id'],
+            'profile_picture' => normalize_profile_picture_url($row['profile_photo'] ?? null),
+        ];
+    }
+    echo json_encode($interns);
+    exit;
+}
+
+// POST Handling
+$inputData = json_decode(file_get_contents("php://input"), true);
+
+if ($action === 'add') {
+    if (!isset($inputData["interns"]) || !is_array($inputData["interns"])) {
+        echo json_encode(["success" => false, "message" => "Invalid payload"]);
+        exit;
+    }
+
+    try {
+        $conn->beginTransaction();
+        $errors = [];
+        $successCount = 0;
+
+        $rowNum = 0;
+        foreach ($inputData["interns"] as $i => $row) {
+            $first = $row["firstName"];
+            $last = $row["lastName"];
+            $email = $row["email"];
+            $schoolUserGivenId = $row["schoolUserId"];
+            $schoolName = $row["schoolName"];
+            $programName = $row["programName"];
+            $birthdate = $row["birthdate"];
+            $gender = $row["gender"];
+            $city = $row["city"];
+            $province = $row["province"];
+            $postal = $row["postal"];
+            $country = $row["country"];
+
+            $stmt = $conn->prepare("
+                SELECT p.program_id, s.school_id, s.school_name
+                FROM programs p
+                INNER JOIN schools s ON p.school_id = s.school_id
+                WHERE p.program_name = :program_name LIMIT 1
+            ");
+            $stmt->execute(["program_name" => $programName]);
+            $programData = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$programData) {
+                $errors[] = ["row" => $i, "message" => "Invalid program name", "field" => "program_name"];
+                continue;
+            }
+            if ($programData["school_name"] !== $schoolName) {
+                $errors[] = ["row" => $i, "message" => "School does not match program", "field" => "school_name"];
+                continue;
+            }
+            $programId = $programData["program_id"];
+
+            $savepoint = "row_" . $rowNum;
+            $rowNum++;
+            $conn->exec("SAVEPOINT $savepoint");
+
+            try {
+                $stmt = $conn->prepare("INSERT INTO users (user_first_name, user_last_name, user_email, user_role, user_is_archived) VALUES (:first, :last, :email, 'intern', 0)");
+                $stmt->execute(["first" => $first, "last" => $last, "email" => $email]);
+                $userId = $conn->lastInsertId();
+
+                $stmt = $conn->prepare("INSERT INTO schoolusers (user_id, schooluser_given_id, schooluser_password) VALUES (:user_id, :given_id, NULL)");
+                $stmt->execute(["user_id" => $userId, "given_id" => $schoolUserGivenId]);
+                $schoolUserId = $conn->lastInsertId();
+
+                $token  = bin2hex(random_bytes(32));
+                $expiry = date("Y-m-d H:i:s", strtotime("+24 hours"));
+                $stmt = $conn->prepare("INSERT INTO passwordresets (schooluser_id, passreset_token, passreset_date_created, passreset_date_expiry, passreset_is_used) VALUES (?, ?, NOW(), ?, 0)");
+                $stmt->execute([$schoolUserId, hash('sha256', $token), $expiry]);
+
+                $mail = new PHPMailer(true);
+                $mail->isSMTP();
+                $mail->Host = '127.0.0.1';
+                $mail->SMTPAuth = false;
+                $mail->Port = 1025;
+                $mail->setFrom('no-reply@school.local', 'School System');
+                $mail->addAddress($email, $first);
+
+                $link     = build_reset_link($token);
+                $safeName = htmlspecialchars((string) $first, ENT_QUOTES, 'UTF-8');
+                $safeLink = htmlspecialchars($link, ENT_QUOTES, 'UTF-8');
+
+                $mail->isHTML(true);
+                $mail->Subject = "Create Your Password";
+                $mail->Body = "<h3>Welcome, {$safeName}</h3>"
+                            . "<p>Please click the link below to set your password:</p>"
+                            . "<p><a href='{$safeLink}'>{$safeLink}</a></p>"
+                            . "<p>This link will expire in 24 hours.</p>";
+                $mail->AltBody = "Welcome, {$first}. Set your password here: {$link}\nThis link expires in 24 hours.";
+                $mail->send();
+
+                $stmt = $conn->prepare("INSERT INTO interns (schooluser_id, program_id, intern_birthdate, intern_gender, intern_city, intern_province_or_state, intern_postal_code, intern_country) VALUES (:schooluser_id, :program_id, :birthdate, :gender, :city, :province, :postal, :country)");
+                $stmt->execute([
+                    "schooluser_id" => $schoolUserId, "program_id" => $programId,
+                    "birthdate" => $birthdate ?: null, "gender" => $gender ?: null,
+                    "city" => $city ?: null, "province" => $province ?: null,
+                    "postal" => $postal ?: null, "country" => $country ?: null
+                ]);
+
+                $conn->exec("RELEASE SAVEPOINT $savepoint");
+                $successCount++;
+
+            } catch (MailException $e) {
+                $conn->exec("ROLLBACK TO SAVEPOINT $savepoint");
+                $conn->exec("RELEASE SAVEPOINT $savepoint");
+                $errors[] = [
+                    "row" => $i,
+                    "message" => "Could not send the password email: " . $e->getMessage(),
+                    "field" => "email",
+                ];
+            } catch (Throwable $e) {
+                $conn->exec("ROLLBACK TO SAVEPOINT $savepoint");
+                $conn->exec("RELEASE SAVEPOINT $savepoint");
+
+                $msg = $e->getMessage();
+                if (str_contains($msg, "users.user_email")) {
+                    $errors[] = ["row" => $i, "message" => "Email already exists", "field" => "email"];
+                } elseif (str_contains($msg, "schooluser_given_id")) {
+                    $errors[] = ["row" => $i, "message" => "School User ID already exists", "field" => "school_user_id"];
+                } else {
+                    error_log("[api_interns add] row {$i}: " . $msg);
+                    $errors[] = ["row" => $i, "message" => "Database error occurred", "field" => "database"];
+                }
+            }
+        }
+
+        $conn->commit();
+        echo json_encode(["success" => count($errors) === 0, "inserted" => $successCount, "errors" => $errors]);
+    } catch (Throwable $inner) {
+        if ($conn->inTransaction()) $conn->rollBack();
+        error_log("[api_interns add] batch failed: " . $inner->getMessage());
+        echo json_encode(["success" => false, "errors" => [[
+            "row" => 0,
+            "message" => "Database error occurred",
+            "field" => "database",
+        ]]]);
+    }
+    exit;
+}
+
+if ($action === 'update') {
+    if (!$inputData) {
+        echo json_encode(["success" => false, "message" => "Invalid input"]);
+        exit;
+    }
+    try {
+        $conn->beginTransaction();
+        $stmt = $conn->prepare("SELECT i.schooluser_id, u.user_id, i.program_id FROM interns i JOIN schoolusers su ON su.schooluser_id = i.schooluser_id JOIN users u ON u.user_id = su.user_id WHERE i.intern_id = ?");
+        $stmt->execute([$inputData['intern_id']]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) throw new Exception("Intern not found");
+
+        $user_id = $row['user_id'];
+        $schooluser_id = $row['schooluser_id'];
+
+        $stmt = $conn->prepare("UPDATE users SET user_first_name = ?, user_last_name = ?, user_email = ?, user_date_updated = NOW() WHERE user_id = ?");
+        $stmt->execute([$inputData['first_name'], $inputData['last_name'], $inputData['email'], $user_id]);
+
+        $stmt = $conn->prepare("UPDATE schoolusers SET schooluser_given_id = ? WHERE schooluser_id = ?");
+        $stmt->execute([$inputData['schooluser_given_id'], $schooluser_id]);
+
+        $stmt = $conn->prepare("SELECT program_id FROM programs WHERE program_id = ?");
+        $stmt->execute([$inputData['program_id']]);
+        $program = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$program) throw new Exception("Program not found");
+
+        $stmt = $conn->prepare("UPDATE interns SET program_id = ?, intern_birthdate = ?, intern_gender = ?, intern_city = ?, intern_province_or_state = ?, intern_postal_code = ?, intern_country = ? WHERE intern_id = ?");
+        $stmt->execute([
+            $program['program_id'], $inputData['birthdate'], $inputData['gender'],
+            $inputData['city'], $inputData['province_or_state'], $inputData['postal_code'],
+            $inputData['country'], $inputData['intern_id']
+        ]);
+
+        $conn->commit();
+        echo json_encode(["success" => true]);
+    } catch (Throwable $e) {
+        if ($conn->inTransaction()) $conn->rollBack();
+        echo json_encode(["success" => false, "message" => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($action === 'delete') {
+    if (!isset($inputData['intern_ids']) || !is_array($inputData['intern_ids'])) {
+        echo json_encode(["success" => false, "message" => "Invalid payload: intern_ids must be an array"]);
+        exit;
+    }
+
+    $ids = array_values(array_unique(array_filter(
+        array_map('intval', $inputData['intern_ids']),
+        fn($i) => $i > 0
+    )));
+
+    if (!$ids) {
+        echo json_encode(["success" => false, "message" => "No interns selected"]);
+        exit;
+    }
+    if (count($ids) > 500) {
+        echo json_encode(["success" => false, "message" => "Too many interns selected at once"]);
+        exit;
+    }
+
+    try {
+        $ph = implode(',', array_fill(0, count($ids), '?'));
+
+        $st = $conn->prepare("SELECT COUNT(*) FROM internships WHERE intern_id IN ($ph)");
+        $st->execute($ids);
+        if ((int) $st->fetchColumn() > 0) {
+            echo json_encode([
+                "success" => false,
+                "message" => "One or more selected interns have internship records and cannot be deleted. Archive them instead so the history is kept.",
+            ]);
+            exit;
+        }
+
+        $stmt = $conn->prepare(
+            "SELECT i.intern_id, i.schooluser_id, su.user_id, su.profile_photo
+             FROM interns i
+             JOIN schoolusers su ON su.schooluser_id = i.schooluser_id
+             WHERE i.intern_id IN ($ph)"
+        );
+        $stmt->execute($ids);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!$rows) {
+            echo json_encode(["success" => false, "message" => "No matching interns found"]);
+            exit;
+        }
+
+        $uploadDir = __DIR__ . '/../../../../uploads/profilephotos/';
+        $picFiles  = array_filter(array_column($rows, 'profile_photo'));
+
+        $conn->beginTransaction();
+        try {
+            foreach ($rows as $r) {
+                $suid = $r['schooluser_id'];
+
+                foreach (['passwordresets', 'onetimepasswords'] as $table) {
+                    $conn->prepare("DELETE FROM $table WHERE schooluser_id = ?")->execute([$suid]);
+                }
+
+                $conn->prepare("DELETE FROM interns WHERE intern_id = ?")->execute([$r['intern_id']]);
+                $conn->prepare("DELETE FROM schoolusers WHERE schooluser_id = ?")->execute([$suid]);
+                $conn->prepare("DELETE FROM users WHERE user_id = ?")->execute([$r['user_id']]);
+            }
+            $conn->commit();
+        } catch (Throwable $e) {
+            if ($conn->inTransaction()) $conn->rollBack();
+            throw $e;
+        }
+
+        foreach ($picFiles as $pf) {
+            @unlink(rtrim($uploadDir, '/\\') . DIRECTORY_SEPARATOR . $pf);
+        }
+
+        echo json_encode(["success" => true, "deleted" => count($rows)]);
+    } catch (Throwable $e) {
+        error_log("[api_interns delete] " . $e->getMessage());
+        echo json_encode(["success" => false, "message" => "Database error occurred"]);
+    }
+    exit;
+}
+--------------------------------------------------------------------------------
+END OF FILE: app\officer\api\interns.php
+
+================================================================================
+FILE: assets\intern\js\core.js
+PATH: D:\Repositories\riasz\backend\assets\intern\js\core.js
+--------------------------------------------------------------------------------
+/* =========================================================
+   Core utilities (shared by all intern scripts)
+   ========================================================= */
+
+/* Backdrop-click close: only when BOTH press and release are on the backdrop
+   itself. Pressing inside the modal and releasing outside no longer closes it. */
+function trapBackdrop(modalEl, closeFn) {
+    let downOn = false;
+    modalEl.addEventListener('mousedown', e => { downOn = (e.target === modalEl); });
+    modalEl.addEventListener('mouseup', e => {
+        if (downOn && e.target === modalEl) closeFn();
+        downOn = false;
+    });
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function getTimeGreeting() {
+    const hour = new Date().getHours();
+    if (hour < 12) return "Morning";
+    if (hour < 18) return "Afternoon";
+    return "Evening";
+}
+
+function formatDate() {
+    const d = new Date();
+    return d.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "long",
+        day: "2-digit",
+        year: "numeric"
+    });
+}
+
+function resolveApiUrl(endpoint) {
+    const normalized = String(endpoint || '').trim();
+    const targetMap = {
+        'intern_api.php': 'intern_api',
+        'intern-api.php': 'intern-api',
+        'intern_api': 'intern_api',
+        'intern-api': 'intern-api',
+        'get-user-tab.php': 'get-user-tab',
+        'getusertab.php': 'get-user-tab',
+        'get-user-tab': 'get-user-tab',
+        'getusertab': 'get-user-tab'
+    };
+
+    if (targetMap[normalized]) {
+        const url = new URL('handler.php', window.location.href);
+        url.searchParams.set('target', targetMap[normalized]);
+        return url;
+    }
+
+    return new URL(normalized, window.location.href);
+}
+
+async function apiJson(endpoint, action, payload = null) {
+    const tabId = getActiveTabId();
+    const url = resolveApiUrl(endpoint);
+    url.searchParams.set('action', action);
+    if (tabId) url.searchParams.set('tabId', tabId);
+
+    const headers = {
+        'X-Requested-With': 'rias-intern'
+    };
+    if (tabId) headers['X-Tab-Id'] = tabId;
+
+    const opts = { method: 'GET', headers };
+    if (payload instanceof FormData) {
+        opts.method = 'POST';
+        if (tabId && !payload.has('tabId')) payload.append('tabId', tabId);
+        opts.body = payload;
+    } else if (payload !== null) {
+        opts.method = 'POST';
+        headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify({ ...payload, tabId });
+    }
+
+    const res = await fetch(url.toString(), opts);
+    const data = await res.json();
+    if (!res.ok || data.status === 'error' || data.error) {
+        throw new Error(data.error || data.message || 'Request failed');
+    }
+    return data;
+}
+--------------------------------------------------------------------------------
+END OF FILE: assets\intern\js\core.js
+
+================================================================================
+FILE: assets\intern\js\profile.js
+PATH: D:\Repositories\riasz\backend\assets\intern\js\profile.js
+--------------------------------------------------------------------------------
+/* =========================================================
+   Profile editing modal
+   ========================================================= */
+function editProfile() {
+    const tabId = getActiveTabId();
+    fetch("handler.php?target=get-user-tab", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "X-Tab-Id": tabId,
+            "X-Requested-With": "rias-intern"
+        },
+        body: new URLSearchParams({ action: "profile", tabId })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status !== "success") {
+            alert("Failed to load profile");
+            return;
+        }
+        const user = data.user;
+        document.getElementById("edit_first_name").value = user.user_first_name || "";
+        document.getElementById("edit_last_name").value = user.user_last_name || "";
+        document.getElementById("edit_email").value = user.user_email || "";
+        document.getElementById("edit_contact_num").value = user.user_contact_num || "";
+        document.getElementById("edit_birthdate").value = user.intern_birthdate || user.user_birthdate || "";
+        document.getElementById("edit_school_id").value = user.schooluser_given_id || user.intern_student_num || "";
+        document.getElementById("edit_year_level").value = user.intern_year_level || "";
+        document.getElementById("edit_gender").value = user.intern_gender || user.user_sex || "";
+        document.getElementById("edit_city").value = user.intern_city || "";
+        document.getElementById("edit_province").value = user.intern_province_or_state || "";
+        document.getElementById("edit_postal_code").value = user.intern_postal_code || "";
+        document.getElementById("edit_country").value = user.intern_country || "";
+
+        const modal = document.getElementById("editProfileModal");
+        modal.hidden = false;
+        modal.classList.add("open");
+    });
+}
+
+function closeEditProfileModal() {
+    const modal = document.getElementById("editProfileModal");
+    modal.hidden = true;
+    modal.classList.remove("open");
+}
+
+document.getElementById("editProfileForm").addEventListener("submit", function(e) {
+    e.preventDefault();
+    const tabId = getActiveTabId();
+    const formData = new FormData(this);
+    formData.append("action", "update_profile");
+    formData.append("tabId", tabId);
+
+    fetch("handler.php?target=get-user-tab", {
+        method: "POST",
+        headers: {
+            "X-Tab-Id": tabId,
+            "X-Requested-With": "rias-intern"
+        },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === "success") {
+            showToast("Profile updated successfully");
+            closeEditProfileModal();
+            loadDashboard();
+        } else {
+            alert(data.message || data.error || "Failed to update profile");
+        }
+    })
+    .catch(err => {
+        console.error(err);
+        alert("Server error");
+    });
+});
+
+trapBackdrop(document.getElementById("editProfileModal"), closeEditProfileModal);
+--------------------------------------------------------------------------------
+END OF FILE: assets\intern\js\profile.js
+

@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: localhost:3306
--- Generation Time: Dec 03, 2026 at 05:10 AM
+-- Generation Time: Dec 21, 2026 at 03:34 PM
 -- Server version: 8.4.3
 -- PHP Version: 8.3.30
 
@@ -61,6 +61,13 @@ CREATE TABLE `assessmentcontents` (
   `ass_content_question` text CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `assessmentcontents`
+--
+
+INSERT INTO `assessmentcontents` (`assessment_content_id`, `assessment_id`, `ass_content_question`) VALUES
+(1, 1, 'test');
+
 -- --------------------------------------------------------
 
 --
@@ -99,6 +106,13 @@ CREATE TABLE `assessments` (
   `ass_date_created` datetime DEFAULT NULL,
   `ass_is_archived` tinyint(1) DEFAULT '0'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `assessments`
+--
+
+INSERT INTO `assessments` (`assessment_id`, `io_id`, `ass_version_number`, `ass_version_comments`, `ass_date_created`, `ass_is_archived`) VALUES
+(1, NULL, 1, '', '2026-12-03 13:52:57', 0);
 
 -- --------------------------------------------------------
 
@@ -378,7 +392,7 @@ CREATE TABLE `interns` (
 --
 
 INSERT INTO `interns` (`intern_id`, `schooluser_id`, `program_id`, `intern_birthdate`, `intern_gender`, `intern_city`, `intern_province_or_state`, `intern_postal_code`, `intern_country`) VALUES
-(14, 122, 6, '2005-06-25', 'Male', '', '', '', '');
+(14, 122, 6, '2005-06-25', 'Male', NULL, NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -519,7 +533,9 @@ CREATE TABLE `passwordresets` (
 --
 
 INSERT INTO `passwordresets` (`passreset_id`, `schooluser_id`, `passreset_token`, `passreset_date_created`, `passreset_date_expiry`, `passreset_is_used`) VALUES
-(62, 124, '3f1c7ffda73dc6b3af9a5c57acfb6b88fc2cf0294be2f07dbd1f61d263ca1611', '2026-12-03 04:53:52', '2026-12-04 12:53:52', 1);
+(62, 124, '3f1c7ffda73dc6b3af9a5c57acfb6b88fc2cf0294be2f07dbd1f61d263ca1611', '2026-12-03 04:53:52', '2026-12-04 12:53:52', 1),
+(64, 122, '4c544c32606803234952dc970f41ff4ed4029d0774ba3af2d8a198d204c10bf7', '2026-12-08 09:14:00', '2026-12-08 17:29:00', 0),
+(65, 125, 'c93c361f632c7802f631711c9487fad3f4b3e41364c620213c0ff9db88a9c40b', '2026-12-08 09:16:46', '2026-12-09 17:16:46', 0);
 
 -- --------------------------------------------------------
 
@@ -594,11 +610,21 @@ CREATE TABLE `ratelimits` (
 INSERT INTO `ratelimits` (`rl_id`, `rl_key`, `rl_created`) VALUES
 (2, 'login:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-11-17 17:41:09'),
 (7, 'login:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-01 19:17:27'),
+(25, 'login:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-04 21:01:34'),
+(29, 'login:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-08 18:09:48'),
 (3, 'otp:send:09010cdf37056ada55009164ccb93fed768bd316', '2026-11-17 17:42:49'),
+(33, 'otp:send:334e726a052ad3a6b83a03f6ed38b8b5fe1b2b5e', '2026-12-16 22:37:20'),
+(30, 'otp:send:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-16 22:36:15'),
 (4, 'otp:sendh:09010cdf37056ada55009164ccb93fed768bd316', '2026-11-17 17:42:49'),
+(34, 'otp:sendh:334e726a052ad3a6b83a03f6ed38b8b5fe1b2b5e', '2026-12-16 22:37:20'),
+(31, 'otp:sendh:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-16 22:36:15'),
 (5, 'otp:sendi:363baea9cba210afac6d7a556fca596e30c46333', '2026-11-17 17:42:49'),
+(32, 'otp:sendi:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-16 22:36:15'),
+(35, 'otp:sendi:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-16 22:37:20'),
 (8, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-01 19:17:38'),
 (10, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-01 19:23:57'),
+(22, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-03 14:10:18'),
+(26, 'reset:e:09010cdf37056ada55009164ccb93fed768bd316', '2026-12-08 17:14:00'),
 (12, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-02 23:27:17'),
 (14, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-03 10:35:21'),
 (16, 'reset:e:e65fef336931930b3f410d17cc03490f219c45e4', '2026-12-03 11:42:46'),
@@ -608,7 +634,9 @@ INSERT INTO `ratelimits` (`rl_id`, `rl_key`, `rl_created`) VALUES
 (13, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-02 23:27:17'),
 (15, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 10:35:22'),
 (17, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 11:42:47'),
-(21, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 11:51:35');
+(21, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 11:51:35'),
+(23, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-03 14:10:20'),
+(27, 'reset:i:363baea9cba210afac6d7a556fca596e30c46333', '2026-12-08 17:14:00');
 
 -- --------------------------------------------------------
 
@@ -710,9 +738,10 @@ INSERT INTO `schoolusers` (`schooluser_id`, `user_id`, `schooluser_given_id`, `s
 (119, 160, 'rosemariea@test.test', NULL, NULL),
 (120, 161, 'robertb@test.test', NULL, NULL),
 (121, 162, 'lizam@test.test', NULL, NULL),
-(122, 163, 'jvaquino@student.apc.edu.ph', '$2y$10$jvJFtm6fE6qTmo48nRXHFeuNZEEgQNi1nl/H9h6SHf3ziJG8Bjow6', 'uploads/profilephotos/1796216751_chara_haruka3 - Copy.jpg'),
+(122, 163, 'jvaquino@student.apc.edu.ph', '$2y$10$sJX5ZnF/egMjJv01vxgRmegdfHbYJrJ9Hv6e9qH4/eeg17V8c/cKm', '1797865939_chara_haruka3 - Copy.jpg'),
 (123, 164, 'riasadmin@apc.edu.ph', '$2y$10$rE8JF2JJq7CV8eYkn9y5xeGt/vp0j7oOTeLp03GTpaMTHsv1phJVq', NULL),
-(124, 165, 'riasofficer@apc.edu.ph', '$2y$10$UvcqWyOD1c3EgcUCwQxw8uRzy0/ny8tzFUTyWj/gHN3zPey3VxtTC', NULL);
+(124, 165, 'riasofficer@apc.edu.ph', '$2y$10$UvcqWyOD1c3EgcUCwQxw8uRzy0/ny8tzFUTyWj/gHN3zPey3VxtTC', NULL),
+(125, 166, 'riasofficer2@apc.edu.ph', NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -822,7 +851,10 @@ INSERT INTO `userlogs` (`userlog_id`, `user_id`, `userlog_type`, `userlog_timest
 (3, 164, 'login', '2026-12-03 03:49:06', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
 (4, 164, 'admin:database_backup', '2026-12-03 03:53:20', '::1', '{\"database\":\"riasz\",\"tables\":48}'),
 (5, 164, 'admin:housekeeping_cleanup', '2026-12-03 04:06:45', '::1', '{\"passwordresets\":14,\"onetimepasswords\":0,\"ratelimits\":0}'),
-(6, 164, 'admin:create_user', '2026-12-03 04:53:53', '::1', '{\"user_id\":165,\"email\":\"riasofficer@apc.edu.ph\",\"role\":\"officer\"}');
+(6, 164, 'admin:create_user', '2026-12-03 04:53:53', '::1', '{\"user_id\":165,\"email\":\"riasofficer@apc.edu.ph\",\"role\":\"officer\"}'),
+(7, 165, 'login', '2026-12-03 05:13:53', '::1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(8, 164, 'admin:create_user', '2026-12-08 09:16:46', '::1', '{\"user_id\":166,\"email\":\"riasofficer2@apc.edu.ph\",\"role\":\"officer\"}'),
+(9, 164, 'admin:edit_user', '2026-12-21 15:12:19', '::1', '{\"user_id\":163}');
 
 -- --------------------------------------------------------
 
@@ -858,9 +890,10 @@ INSERT INTO `users` (`user_id`, `user_first_name`, `user_last_name`, `user_email
 (160, 'Rosemarie Arhlene', 'Ampil', 'rosemariea@test.test', '2026-11-14 10:11:23', '2026-11-14 10:11:23', 'program', 0),
 (161, 'Robert Nelson', 'Besana', 'robertb@test.test', '2026-11-14 10:13:14', '2026-11-14 10:13:14', 'executive', 0),
 (162, 'Liza', 'Mapagu', 'lizam@test.test', '2026-11-14 10:13:57', '2026-11-14 10:13:57', 'program', 0),
-(163, 'Julius Anton', 'Aquino', 'jvaquino@student.apc.edu.ph', '2026-11-14 10:35:19', '2026-12-02 15:05:07', 'intern', 0),
+(163, 'Julius Anton', 'Aquino', 'jvaquino@student.apc.edu.ph', '2026-11-14 10:35:19', '2026-12-08 15:50:20', 'intern', 0),
 (164, 'Rias', 'Admin', 'riasadmin@apc.edu.ph', '2026-12-02 15:24:24', '2026-12-02 15:24:24', 'admin', 0),
-(165, 'Rias', 'Officer', 'riasofficer@apc.edu.ph', '2026-12-03 04:53:52', '2026-12-03 04:53:52', 'officer', 0);
+(165, 'Rias', 'Officer', 'riasofficer@apc.edu.ph', '2026-12-03 04:53:52', '2026-12-03 04:53:52', 'officer', 0),
+(166, 'Rias', 'Officer2', 'riasofficer2@apc.edu.ph', '2026-12-08 09:16:46', '2026-12-08 09:16:46', 'officer', 0);
 
 --
 -- Indexes for dumped tables
@@ -1235,7 +1268,7 @@ ALTER TABLE `accomplishmentreports`
 -- AUTO_INCREMENT for table `assessmentcontents`
 --
 ALTER TABLE `assessmentcontents`
-  MODIFY `assessment_content_id` int NOT NULL AUTO_INCREMENT;
+  MODIFY `assessment_content_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `assessmentfeedback`
@@ -1253,7 +1286,7 @@ ALTER TABLE `assessmentgrades`
 -- AUTO_INCREMENT for table `assessments`
 --
 ALTER TABLE `assessments`
-  MODIFY `assessment_id` int NOT NULL AUTO_INCREMENT;
+  MODIFY `assessment_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
 
 --
 -- AUTO_INCREMENT for table `attendancelogs`
@@ -1403,13 +1436,13 @@ ALTER TABLE `notifications`
 -- AUTO_INCREMENT for table `onetimepasswords`
 --
 ALTER TABLE `onetimepasswords`
-  MODIFY `otp_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=26;
+  MODIFY `otp_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=28;
 
 --
 -- AUTO_INCREMENT for table `passwordresets`
 --
 ALTER TABLE `passwordresets`
-  MODIFY `passreset_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=63;
+  MODIFY `passreset_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=66;
 
 --
 -- AUTO_INCREMENT for table `programdirectors`
@@ -1427,7 +1460,7 @@ ALTER TABLE `programs`
 -- AUTO_INCREMENT for table `ratelimits`
 --
 ALTER TABLE `ratelimits`
-  MODIFY `rl_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
+  MODIFY `rl_id` bigint UNSIGNED NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=36;
 
 --
 -- AUTO_INCREMENT for table `reportformats`
@@ -1457,7 +1490,7 @@ ALTER TABLE `schools`
 -- AUTO_INCREMENT for table `schoolusers`
 --
 ALTER TABLE `schoolusers`
-  MODIFY `schooluser_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=125;
+  MODIFY `schooluser_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=126;
 
 --
 -- AUTO_INCREMENT for table `sendassessments`
@@ -1499,13 +1532,13 @@ ALTER TABLE `supervisors`
 -- AUTO_INCREMENT for table `userlogs`
 --
 ALTER TABLE `userlogs`
-  MODIFY `userlog_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+  MODIFY `userlog_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=10;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `user_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=166;
+  MODIFY `user_id` int NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=167;
 
 --
 -- Constraints for dumped tables
@@ -1591,7 +1624,7 @@ ALTER TABLE `departments`
 --
 ALTER TABLE `eventrecipients`
   ADD CONSTRAINT `eventrecipients_ibfk_1` FOREIGN KEY (`event_id`) REFERENCES `events` (`event_id`),
-  ADD CONSTRAINT `eventrecipients_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`);
+  ADD CONSTRAINT `eventrecipients_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `events`
@@ -1665,21 +1698,21 @@ ALTER TABLE `mapping`
 --
 ALTER TABLE `mappingvalidations`
   ADD CONSTRAINT `mappingvalidations_ibfk_1` FOREIGN KEY (`so_id`) REFERENCES `studentoutcomes` (`so_id`),
-  ADD CONSTRAINT `mappingvalidations_ibfk_2` FOREIGN KEY (`pd_id`) REFERENCES `programdirectors` (`pd_id`),
-  ADD CONSTRAINT `mappingvalidations_ibfk_3` FOREIGN KEY (`exd_id`) REFERENCES `executivedirectors` (`exd_id`);
+  ADD CONSTRAINT `mappingvalidations_ibfk_2` FOREIGN KEY (`pd_id`) REFERENCES `programdirectors` (`pd_id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `mappingvalidations_ibfk_3` FOREIGN KEY (`exd_id`) REFERENCES `executivedirectors` (`exd_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `notificationrecipients`
 --
 ALTER TABLE `notificationrecipients`
-  ADD CONSTRAINT `notificationrecipients_ibfk_1` FOREIGN KEY (`notification_id`) REFERENCES `notifications` (`notification_id`),
-  ADD CONSTRAINT `notificationrecipients_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`);
+  ADD CONSTRAINT `notificationrecipients_ibfk_1` FOREIGN KEY (`notification_id`) REFERENCES `notifications` (`notification_id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `notificationrecipients_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `notifications`
 --
 ALTER TABLE `notifications`
-  ADD CONSTRAINT `notifications_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`);
+  ADD CONSTRAINT `notifications_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `onetimepasswords`
@@ -1710,13 +1743,13 @@ ALTER TABLE `programs`
 -- Constraints for table `reportformats`
 --
 ALTER TABLE `reportformats`
-  ADD CONSTRAINT `reportformats_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`);
+  ADD CONSTRAINT `reportformats_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `reportparameters`
 --
 ALTER TABLE `reportparameters`
-  ADD CONSTRAINT `reportparameters_ibfk_1` FOREIGN KEY (`reportformat_id`) REFERENCES `reportformats` (`reportformat_id`);
+  ADD CONSTRAINT `reportparameters_ibfk_1` FOREIGN KEY (`reportformat_id`) REFERENCES `reportformats` (`reportformat_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `reports`
@@ -1746,7 +1779,7 @@ ALTER TABLE `statuses`
 -- Constraints for table `stringliterals`
 --
 ALTER TABLE `stringliterals`
-  ADD CONSTRAINT `stringliterals_ibfk_1` FOREIGN KEY (`schooluser_id`) REFERENCES `schoolusers` (`schooluser_id`);
+  ADD CONSTRAINT `stringliterals_ibfk_1` FOREIGN KEY (`schooluser_id`) REFERENCES `schoolusers` (`schooluser_id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `studentoutcomes`
@@ -1771,7 +1804,7 @@ ALTER TABLE `supervisors`
 -- Constraints for table `userlogs`
 --
 ALTER TABLE `userlogs`
-  ADD CONSTRAINT `userlogs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`);
+  ADD CONSTRAINT `userlogs_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE SET NULL;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

@@ -8,11 +8,7 @@ IN student page
 ADD redirect to create password page IF user logins and no password yet
 ADD change password button somewhere in edit profile ALSO for admin and officer page
 
-IN admin and officer page
-ADD somewhere they can see their own profile details, add a way to edit them
-currently only the intern can do this
-
-Hard tasks:
+Hard Tasks:
 
 IN admin AND officer
 EDIT the ui arrangement in masterlist pages
@@ -26,3 +22,20 @@ WHEN switching roles (e.g. program director becomes officer, or vice versa)
 ADD make sure the database id connections still works after
 for example id referencing, interns may be connected to an officer... uhhh i cant word this properly yet
 probably needs to do something with the database not only in the files
+
+In Progress:
+
+Table size adjustment so the scrollbar doesnt appear in officer reference admin user masterlist
+Showing the profile pic in user tables in officer reference admin user masterlist
+Add single user (also with other create forms like companies or something) add panel in officer. it exists in admin
+
+Bugs:
+
+fix intern_api.php, its incomplete
+"You haven't set a password yet." message appeared in INTERN when i logged in using password
+Profile photo set isnt working between admin and intern, when set in intern it cant be seen in admin vice versa
+RIAS logo not showing in the tabs of ADMIN and OFFICER, it shows in INTERN TAB
+
+QOL:
+
+Refresh table fetch when its page is opened because i think when the tab is started all tables are already fetched, i think its not refreshing when the specific page of the table is opened
